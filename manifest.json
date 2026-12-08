@@ -1,8 +1,8 @@
 {
-  "name": "Virtualna pot",
-  "short_name": "Virtualna pot",
-  "description": "Simulacija vožnje po poti z naklonom, višinskim profilom in povezavo s sobnim kolesom.",
-  "lang": "sl",
+  "name": "Virtual Route",
+  "short_name": "Virtual Route",
+  "description": "Ride simulation along a route with gradient, elevation profile and indoor bike connection.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -10,9 +10,29 @@
   "background_color": "#111417",
   "theme_color": "#111417",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ]
 }
