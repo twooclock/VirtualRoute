@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Virtualna pot</title>
+<meta name="theme-color" content="#111417">
+<meta name="description" content="Simulacija vožnje po poti z naklonom, višinskim profilom in povezavo s sobnim kolesom.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Virtualna pot">
+<meta property="og:title" content="Virtualna pot">
+<meta property="og:description" content="Simulacija vožnje po poti z naklonom, višinskim profilom in povezavo s sobnim kolesom.">
+<meta property="og:url" content="https://shipmentplanner.eu/virtualnapot/">
+<meta property="og:image" content="https://shipmentplanner.eu/virtualnapot/og-image.png?v=1">
+<meta property="og:image:secure_url" content="https://shipmentplanner.eu/virtualnapot/og-image.png?v=1">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Virtualna pot – rumen cestni znak z vijugasto potjo">
+<meta property="og:locale" content="sl_SI">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://shipmentplanner.eu/virtualnapot/og-image.png?v=1">
+<meta name="application-name" content="Virtualna pot">
+<meta name="apple-mobile-web-app-title" content="Virtualna pot">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+/* VOICE: miren, tehničen, kot armaturna plošča
+   IDEA: instrumentna plošča vozila + cestna signalizacija
+   PICTURE: 3D pogled iz kabine, pot obarvana po naklonu, višinski profil
+   COLOUR and TYPE: asfaltno temna podlaga, signalno rumena, Barlow (cestni napisi)
+   LAYOUT: telefon: obrazec, pogled, profil, gumbi; širok zaslon: obrazec levo */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f6,#111417);--panel:light-dark(#ffffff,#1a1f24);--ink:light-dark(#15191d,#e8ebee);--mute:light-dark(#5d6670,#9aa4ae);--line:light-dark(#d9dde1,#2b333b);--acc:#f5c400;--acc-ink:#15191d;--field:light-dark(#f4f5f6,#11161a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
+#app{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#side{background:var(--panel);border-bottom:1px solid var(--line);padding:12px 14px;overflow:auto;max-height:55dvh}
+.inrow input{flex:1}.inrow button{flex:none}
+#side.collapsed .full{display:none}
+#side:not(.collapsed) .mini-sum{display:none}
+body:not(.prof-bike) .bikesec{display:none}
+.credits{margin-top:12px}.credits a{color:inherit}
+.pmodes{display:flex;gap:8px}
+.pmodes .pm{flex:1;width:auto;height:48px}
+.pm.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pm.bk-off{background:#d93025;color:#fff;border-color:#d93025}
+.pm.bk-on{background:#188038;color:#fff;border-color:#188038}
+body:not(.bk-sim) .sim-only{display:none}body.bk-sim .lvl-only{display:none}
+.bikesec{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.bikesec h2{font:700 19px 'Barlow Condensed',sans-serif;margin:0;white-space:nowrap}
+.bkhead{display:flex;align-items:center;justify-content:space-between;gap:0 8px;flex-wrap:wrap}
+.bkl{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+.bkhead .linkbtn{font-size:15px;padding:0 2px}
+#bkToggle{margin-left:auto}
+#bkState{color:#d93025}#bkState.ok{color:#188038}
+.linkbtn{border:0;background:none;padding:0 4px;min-height:44px;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-size:15px}
+#bkBody{margin-top:6px}#bkBody[hidden]{display:none}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;min-height:36px;margin:4px 0}
+.chk input{width:20px;min-height:20px;accent-color:#f5c400}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}
+#bkLog{font-size:11px;max-height:180px;overflow:auto;background:var(--field);padding:6px;border-radius:6px;white-space:pre-wrap;word-break:break-all}
+#bar #bkBar{display:none}
+h1{font:700 26px/1.05 'Barlow Condensed',sans-serif;margin:0 0 10px;display:flex;align-items:center;gap:10px}
+.langsel{width:auto;min-width:88px;font-size:24px;padding:4px 10px;margin-bottom:8px}
+h1 i{cursor:pointer;width:22px;height:22px;background:var(--acc);transform:rotate(45deg);border-radius:3px;flex:none;box-shadow:inset 0 0 0 3px var(--acc-ink)}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
+.inrow{display:flex;gap:6px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+button{min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--field);cursor:pointer;white-space:nowrap}
+button.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+button:disabled{opacity:.5;cursor:default}
+button.on{background:var(--ink);color:var(--bg)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 8px}
+#go{width:100%;margin-top:12px}
+#status{font-size:14px;color:var(--mute);margin-top:8px;min-height:20px}
+#status.err{color:#d93025}
+.stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 12px;margin-top:12px;font-size:14px}
+.stats div span{display:block;color:var(--mute);font-size:13px}
+.stats b{font:600 18px 'Barlow Condensed',sans-serif;white-space:nowrap}
+details{margin-top:12px;font-size:14px}summary{cursor:pointer;min-height:32px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute)}
+.mini-sum{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.mini-sum p{margin:0;font-size:14px;line-height:1.35;flex:1}
+#sumTime{font:600 20px 'Barlow Condensed',sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mini-sum p span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stage{position:relative;background:#7fa7c9;overflow:hidden}
+#map{position:absolute;inset:0}
+#hud{position:absolute;left:10px;top:10px;background:rgba(17,20,23,.82);color:#e8ebee;border-radius:12px;padding:10px 12px;min-width:150px;font-size:13px;display:none;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;z-index:2}
+#hud.drag{cursor:grabbing;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#hud .grade{display:flex;align-items:center;gap:8px;font:700 40px/1 'Barlow Condensed',sans-serif;padding-right:30px}
+#hudMin{position:absolute;top:2px;right:2px;width:36px;height:36px;min-height:36px;padding:0;border:0;border-radius:8px;background:rgba(255,255,255,.12);color:#e8ebee;font:700 20px/1 Barlow,sans-serif;cursor:pointer}
+#hud .hmini{display:none;align-items:center;gap:10px;padding-right:46px;min-height:36px}
+#hud.min #hudMin{top:50%;transform:translateY(-50%)}
+#hud .hmini .sw{width:30px;height:30px;margin:0;border-radius:6px}#hud .hmini .sw i{font-size:20px}
+#hud .hmini b{font:700 26px/1 'Barlow Condensed',sans-serif;white-space:nowrap}
+#hud.min{min-width:0;width:auto!important;max-width:none!important;padding:6px 8px}
+#hud.min>*:not(.hmini):not(#hudMin){display:none!important}#hud.min .hmini{display:flex}
+#hud .grade small{font-size:20px}
+#hud .sw{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:8px;flex:none}
+#hud .sw i{font:700 26px/1 Barlow,sans-serif;font-style:normal}
+#hud .grade small{align-self:flex-end;margin-bottom:3px}
+#hud .obj{display:none;margin:2px 0 4px;padding:2px 8px;border-radius:6px;background:#f5c400;color:#15191d;font-weight:600;width:max-content}
+#hud .r.bkh{display:none}#hud.bk .r.bkh{display:flex}
+#hud .r{display:flex;justify-content:space-between;gap:12px}#hud .r b{font-weight:600;white-space:nowrap}
+#photo{position:absolute;right:10px;top:10px;width:min(46%,360px);background:rgba(17,20,23,.88);color:#e8ebee;border-radius:12px;overflow:hidden;display:none;font-size:13px}
+#photo img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#222}
+#photo .cap{padding:6px 8px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+#photo a{color:var(--acc)}
+#pickhint{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--acc);color:var(--acc-ink);padding:8px 12px;border-radius:8px;font-weight:600;display:none}
+#dock{background:var(--panel);border-top:1px solid var(--line)}
+#prof{position:relative;height:96px;touch-action:none;cursor:pointer}
+#prof canvas{position:absolute;inset:0;width:100%;height:100%}
+#bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;align-items:center}
+#bar .grp{display:flex;align-items:center;gap:6px}
+#bar select{width:auto}
+#bar .spd{flex:1 1 300px}
+#bar .spd input{flex:1;min-height:44px;padding:0;border:0;background:none;accent-color:#f5c400}
+#bar .spd button{width:44px;padding:0;font-size:22px;font-weight:600}
+#spdVal{font:600 18px 'Barlow Condensed',sans-serif;white-space:nowrap;min-width:72px;text-align:right}
+#bar .lab{font-size:13px;color:var(--mute)}
+body:not(.ready):not(.bike) #dock{display:none}
+body.live .spd,body.live #multGrp{display:none!important}
+#moreBtn{display:none}
+button.ico{width:48px;padding:0;display:inline-grid;place-items:center}button.ico svg{width:26px;height:26px;fill:currentColor}
+@media(max-width:899px){
+ #moreBtn{display:inline-grid}
+ #bar .more{display:none}#bar.open .more{display:inline-flex}#bar.open select.more{display:inline-block}
+}
+@media(max-width:899px) and (orientation:landscape) and (max-height:520px){
+ #app{grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto minmax(0,1fr)}
+ #stage{grid-column:1;grid-row:1/3}
+ #side{grid-column:2;grid-row:1;max-height:60dvh;border-bottom:1px solid var(--line);border-left:1px solid var(--line)}
+ #side:not(.collapsed){grid-row:1/3;max-height:none}
+ body:has(#side:not(.collapsed)) #dock{display:none}
+ #dock{grid-column:2;grid-row:2;overflow:auto;border-left:1px solid var(--line);border-top:0}
+ #prof{height:70px}
+ #photo{width:min(40%,260px)}
+}
+
+.maplibregl-ctrl-compass.on{background:#f5c400!important}
+.posdot{position:absolute;top:0;left:0;z-index:3;width:22px;height:22px;border-radius:50%;background:#f5c400;border:3px solid #15191d;box-shadow:0 0 0 3px #fff,0 2px 8px rgba(0,0,0,.5);pointer-events:none}
+#clearBtn,#fsBtn{position:fixed;top:8px;z-index:5;background:var(--panel);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+#fsBtn{right:8px}
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:9;max-width:min(92vw,420px);background:#15191d;color:#e8ebee;padding:10px 14px;border-radius:10px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}#clearBtn{right:64px;display:none}
+#side h1,.mini-sum{padding-right:56px}
+body.ready.editing #side h1{padding-right:112px}
+body.ready.editing #clearBtn{display:inline-grid}
+#pickFrom svg{fill:#16a34a}#pickTo svg{fill:#dc2626}
+@media(min-width:900px){
+ #side h1,.mini-sum,body.ready.editing #side h1{padding-right:0}
+ #fsBtn,#clearBtn{top:10px}#fsBtn{right:10px}#clearBtn{right:66px}
+ body.ready #photo{top:66px}
+ #app{grid-template-columns:360px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+ #side{grid-row:1/3;max-height:none;border-bottom:0;border-right:1px solid var(--line)}
+ #side.collapsed .full{display:block}#side .mini-sum{display:none}
+}
+@media(max-width:600px),(max-height:520px){
+ #hud{min-width:0;width:calc(50% - 14px);max-width:190px;font-size:12px;line-height:1.3;padding:8px 10px}
+ #hud .grade{font-size:30px}#hud .grade small{font-size:16px}#hud .grade .sw{width:32px;height:32px}#hud .grade .sw i{font-size:22px}
+ #hud .r{gap:6px}
+ #photo{width:calc(50% - 14px)}
+ #prof{height:80px}
+ #bar{gap:5px;padding:6px 8px}
+}
+</style>
+</head>
+<body>
+<button class="ico" id="clearBtn" aria-label="Nazaj na izračunano pot" title="Nazaj na pot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg></button>
+<button class="ico" id="fsBtn" aria-label="Celozaslonski način" title="Celozaslonski način"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
+<div id="app">
+ <aside id="side">
+  <div class="mini-sum"><p id="sumline"><span id="sumFrom">Pot</span><span id="sumTo"></span></p><b id="sumTime" title="Aktivni čas vožnje" aria-label="Aktivni čas vožnje">0:00</b><button class="ico" id="edit" aria-label="Uredi pot" title="Uredi pot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 15.18V7c0-2.21-1.79-4-4-4s-4 1.79-4 4v10c0 1.1-.9 2-2 2s-2-.9-2-2V8.82C8.16 8.4 9 7.3 9 6c0-1.66-1.34-3-3-3S3 4.34 3 6c0 1.3.84 2.4 2 2.82V17c0 2.21 1.79 4 4 4s4-1.79 4-4V7c0-1.1.9-2 2-2s2 .9 2 2v8.18c-1.16.41-2 1.51-2 2.82 0 1.66 1.34 3 3 3s3-1.34 3-3c0-1.3-.84-2.4-2-2.82z"/></svg></button></div>
+  <div class="full">
+   <h1><i id="logo" role="button" tabindex="0" aria-label="Zamenjaj svetlo/temno temo" title="Svetla / temna tema"></i>Virtualna pot</h1>
+   <form id="form" autocomplete="off">
+    <label for="from">Start</label>
+    <div class="inrow"><input id="from" placeholder="npr. Ljubljana, Prešernov trg"><button type="button" class="ico" id="pickFrom" aria-label="Izberi start na zemljevidu" title="Izberi start na zemljevidu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A9 9 0 0 0 13 3.06V1h-2v2.06A9 9 0 0 0 3.06 11H1v2h2.06A9 9 0 0 0 11 20.94V23h2v-2.06A9 9 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg></button></div>
+    <label for="to">Cilj</label>
+    <div class="inrow"><input id="to" placeholder="npr. Vršič"><button type="button" class="ico" id="pickTo" aria-label="Izberi cilj na zemljevidu" title="Izberi cilj na zemljevidu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A9 9 0 0 0 13 3.06V1h-2v2.06A9 9 0 0 0 3.06 11H1v2h2.06A9 9 0 0 0 11 20.94V23h2v-2.06A9 9 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg></button></div>
+    <label id="profLab">Prevozno sredstvo</label>
+    <div class="pmodes" role="group" aria-labelledby="profLab"><button type="button" class="ico pm" data-p="foot" aria-pressed="false" aria-label="Peš" title="Peš"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/></svg></button><button type="button" class="ico pm" data-p="bike" aria-pressed="false" aria-label="Kolo" title="Kolo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM5 12c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5zm5.8-10l2.4-2.4.8.8c1.3 1.3 3 2.1 5.1 2.1V9c-1.5 0-2.7-.6-3.6-1.5l-1.9-1.9c-.5-.4-1-.6-1.6-.6s-1.1.2-1.4.6L7.8 8.4c-.4.4-.6.9-.6 1.4 0 .6.2 1.1.6 1.4L11 14v5h2v-6.2l-2.2-2.3zM19 12c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5z"/></svg></button><button type="button" class="ico pm" data-p="car" aria-pressed="false" aria-label="Avto" title="Avto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg></button></div>
+    <select id="prof-sel" hidden aria-hidden="true" tabindex="-1"><option value="car">Avto</option><option value="bike" selected>Kolo</option><option value="foot">Peš</option></select>
+    <button class="pri" id="go" type="submit">Izračunaj pot</button>
+   </form>
+   <div id="status"></div>
+   <div class="stats" id="stats"></div>
+   <section class="bikesec">
+    <div class="bkhead"><div class="bkl"><h2>Sobno kolo <span id="bkState">ni povezano</span></h2><button type="button" class="linkbtn" id="bkLink">poveži</button></div><button type="button" class="linkbtn" id="bkToggle" aria-expanded="false" aria-controls="bkBody">Več</button></div>
+    <div id="bkBody" hidden>
+    <div class="inrow"><button type="button" id="bkConn">Poveži kolo</button><button type="button" id="bkAll" title="Pokaži vse naprave Bluetooth">Vse naprave</button></div>
+    <p class="note" id="bkStat">Ni povezano. Podprta so kolesa s konzolo iConsole+ in kolesa ali trenažerji s standardom FTMS. Potreben je Chrome (Android ali računalnik) in stran, odprta prek https.</p>
+    <label class="chk"><input type="checkbox" id="bkSpeed" checked> Hitrost s kolesa poganja simulacijo</label>
+    <label class="chk"><input type="checkbox" id="bkRes" checked> Upor po naklonu poti</label>
+    <div class="grid3 lvl-only">
+     <div><label for="bkMin">Najnižja stopnja</label><input id="bkMin" type="number" min="1" max="32" value="1"></div>
+     <div><label for="bkMax">Najvišja stopnja</label><input id="bkMax" type="number" min="2" max="32" value="32"></div>
+     <div><label for="bkPer">Stopenj na 1 %</label><input id="bkPer" type="number" min="0.2" max="5" step="0.1" value="1.2"></div>
+    </div>
+    <div class="sim-only">
+     <label for="bkGr">Upoštevan naklon (%)</label><input id="bkGr" type="number" min="0" max="150" step="10" value="100">
+     <p class="note">Kolo s FTMS dobi naklon poti in samo izračuna upor. 100 % je resničen naklon, 50 % pomeni pol strmejše klance, kot so v resnici.</p>
+    </div>
+    <details>
+     <summary>Diagnostika</summary>
+     <label for="bkId">Naslov konzole</label><select id="bkId"><option value="auto">Samodejno</option><option value="1">01</option><option value="13">0D</option></select>
+     <label for="bkCad">Če kolo ne pošilja hitrosti: km/h na 1 obrat/min</label><input id="bkCad" type="number" min="0.1" max="1" step="0.01" value="0.33">
+     <pre id="bkLog"></pre>
+     <button type="button" id="bkCopy">Kopiraj dnevnik</button>
+    </details>
+    </div>
+   </section>
+   <details>
+    <summary>Nastavitve prikaza</summary>
+    <label for="lang">Jezik / Language</label>
+    <select id="lang" class="langsel"><option value="sl" aria-label="Slovenščina">🇸🇮</option><option value="en" aria-label="English">🇬🇧</option></select>
+    <p class="note">Izklop teh učinkov pohitri prikaz na šibkejših telefonih.</p>
+    <label class="chk"><input type="checkbox" id="vBuild" checked> 3D stavbe</label>
+    <label class="chk"><input type="checkbox" id="vShade" checked> Senčenje reliefa</label>
+    <label class="chk"><input type="checkbox" id="vSky" checked> Nebo in megla</label>
+    <label for="vPitch">Nagib kamere iz kabine: <b id="vPitchVal">72°</b></label>
+    <input id="vPitch" type="range" min="40" max="80" step="1" value="72" style="padding:0;border:0;background:none;accent-color:#f5c400">
+    <p class="note">Manjši nagib pomeni manj zemljevida do obzorja in hitrejši prikaz.</p>
+   </details>
+   <details>
+    <summary>Fotografije ulic (Mapillary)</summary>
+    <p class="note">Za prikaz fotografij v aplikaciji vpiši brezplačen »Client token«, ki ga dobiš na mapillary.com/dashboard/developers (registracija, nato »Register application«). Brez žetona gumb Fotografije odpre Mapillary na trenutni točki.</p>
+    <input id="token" placeholder="MLY|..." aria-label="Mapillary žeton">
+   </details>
+   <details>
+    <summary>Kako deluje</summary>
+    <p class="note">Podatkovno ploščo lahko povlečeš kamorkoli na zemljevidu; dvojni tap jo vrne v levi zgornji kot. Pot: OSRM (OpenStreetMap). Višine: Terrarium (AWS) na ~25–30 m, zglajene. Naklon se računa na 80 m (peš, kolo) oziroma 120 m (avto). Mostovi in predori so prepoznani iz OpenStreetMap (Valhalla); tam je višina ocenjena kot ravna črta med vhodom in izhodom in na profilu šrafirana. Nasipi in vkopi niso popravljeni. Hitrost je ves čas taka, kot jo nastaviš z drsnikom. Zemljevid: OpenFreeMap, satelit: Esri.</p>
+   </details>
+   <p class="note credits">Viri: zemljevid © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> sodelavci, OpenFreeMap, OpenMapTiles · satelit Esri, Maxar, Earthstar Geographics · višine AWS Terrain Tiles · pot OSRM, Valhalla (FOSSGIS) · fotografije Mapillary</p>
+  </div>
+ </aside>
+ <main id="stage">
+  <div id="map"></div>
+  <div id="pickhint">Tapni na zemljevid</div>
+  <div id="hud">
+   <button id="hudMin" type="button" aria-label="Pomanjšaj ploščo" aria-pressed="false">–</button>
+   <div class="hmini"><span class="sw" id="hSw2"><i id="hArr2">→</i></span><b id="hSpd2">–</b></div>
+   <div class="grade"><span class="sw" id="hSw"><i id="hArrow">→</i></span><span id="hSpdBig">–</span><small>km/h</small></div>
+   <div class="obj" id="hObj"></div>
+   <div class="r"><span>Naklon</span><b id="hGrade">–</b></div>
+   <div class="r"><span>Višina</span><b id="hEle">–</b></div>
+   <div class="r bkh"><span>Kadenca</span><b id="hCad">–</b></div>
+   <div class="r bkh"><span>Moč</span><b id="hPow">–</b></div>
+   <div class="r bkh"><span>Upor</span><b id="hRes">–</b></div>
+   <div class="r"><span>Prevoženo</span><b id="hDone">–</b></div>
+   <div class="r"><span>Do cilja</span><b id="hLeft">–</b></div>
+   <div class="r"><span>Čas</span><b id="hTime">–</b></div>
+   <div class="r"><span>Še</span><b id="hEta">–</b></div>
+  </div>
+  <div id="photo"><img id="pimg" alt="Fotografija ulice"><div class="cap"><span id="pcap">–</span><a id="plink" href="#" target="_blank" rel="noopener">Mapillary ↗</a></div></div>
+ </main>
+ <section id="dock">
+  <div id="prof"><canvas id="pc"></canvas></div>
+  <div id="bar">
+   <button class="pri ico" id="play" disabled aria-label="Začni" title="Začni"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+   <button class="ico" id="reset" disabled aria-label="Ponastavi" title="Ponastavi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg></button>
+   <button class="ico" id="moreBtn" aria-expanded="false" aria-label="Več možnosti" title="Več možnosti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+   <span class="grp spd"><span class="lab">Hitrost</span><button id="slower" aria-label="Počasneje">−</button><input id="speed" type="range" min="20" max="130" step="5" value="70" aria-label="Hitrost v km/h"><button id="faster" aria-label="Hitreje">+</button><b id="spdVal">70 km/h</b></span>
+   <span class="grp more" id="multGrp"><span class="lab">Pospešek</span><select id="mult"><option>1</option><option>2</option><option selected>5</option><option>10</option><option>30</option><option>60</option><option>120</option></select></span>
+   <select id="view" class="more" aria-label="Pogled"><option value="3d">Iz kabine</option><option value="top">Od zgoraj</option></select>
+   <button id="sat" class="more">Satelit</button>
+   <button id="photoBtn" class="more">Fotografije</button>
+   <span class="grp" id="bkBar"><span class="lab">Dodani upor</span><button id="resDn" aria-label="Zmanjšaj dodani upor">−</button><b id="resVal">0</b><button id="resUp" aria-label="Povečaj dodani upor">+</button></span>
+  </div>
+ </section>
+</div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('vp_'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('vp_'+k,v)}catch(e){}}};
+// --- jezik vmesnika (slovenščina / angleščina). Ključ je slovensko besedilo, {0}, {1} so vstavljene vrednosti.
+const EN={
+'Virtualna pot':'Virtual Route','Pot':'Route','Start':'Start','Cilj':'Destination','Prevozno sredstvo':'Mode of travel','Avto':'Car','Kolo':'Bike','Peš':'Walk',
+'Izračunaj pot':'Calculate route','Sobno kolo':'Indoor bike','ni povezano':'not connected','je povezano':'connected','poveži':'connect','prekini':'disconnect','Več':'More','Skrij':'Hide',
+'Poveži kolo':'Connect bike','Prekini':'Disconnect','Vse naprave':'All devices','Pokaži vse naprave Bluetooth':'Show all Bluetooth devices',
+'Ni povezano. Podprta so kolesa s konzolo iConsole+ in kolesa ali trenažerji s standardom FTMS. Potreben je Chrome (Android ali računalnik) in stran, odprta prek https.':'Not connected. Supported: bikes with an iConsole+ console and bikes or trainers using the FTMS standard. Requires Chrome (Android or computer) and the page opened over https.',
+'Hitrost s kolesa poganja simulacijo':'Bike speed drives the simulation','Upor po naklonu poti':'Resistance follows route gradient','Najnižja stopnja':'Lowest level','Najvišja stopnja':'Highest level','Stopenj na 1 %':'Levels per 1 %',
+'Upoštevan naklon (%)':'Gradient applied (%)','Kolo s FTMS dobi naklon poti in samo izračuna upor. 100 % je resničen naklon, 50 % pomeni pol strmejše klance, kot so v resnici.':'An FTMS bike receives the route gradient and calculates the resistance itself. 100 % is the real gradient, 50 % makes climbs half as steep as they really are.',
+'Diagnostika':'Diagnostics','Naslov konzole':'Console address','Samodejno':'Automatic','Če kolo ne pošilja hitrosti: km/h na 1 obrat/min':'If the bike sends no speed: km/h per 1 rpm','Kopiraj dnevnik':'Copy log','Kopirano':'Copied','Ni uspelo':'Failed',
+'Nastavitve prikaza':'Display settings','Izklop teh učinkov pohitri prikaz na šibkejših telefonih.':'Turning these effects off speeds up the display on slower phones.','3D stavbe':'3D buildings','Senčenje reliefa':'Terrain shading','Nebo in megla':'Sky and fog','Nagib kamere iz kabine:':'Cockpit camera tilt:','Manjši nagib pomeni manj zemljevida do obzorja in hitrejši prikaz.':'Less tilt means less map up to the horizon and faster display.',
+'Fotografije ulic (Mapillary)':'Street photos (Mapillary)',
+'Za prikaz fotografij v aplikaciji vpiši brezplačen »Client token«, ki ga dobiš na mapillary.com/dashboard/developers (registracija, nato »Register application«). Brez žetona gumb Fotografije odpre Mapillary na trenutni točki.':'To show photos in the app, enter a free “Client token” from mapillary.com/dashboard/developers (sign up, then “Register application”). Without a token, the Photos button opens Mapillary at the current point.',
+'Kako deluje':'How it works',
+'Podatkovno ploščo lahko povlečeš kamorkoli na zemljevidu; dvojni tap jo vrne v levi zgornji kot. Pot: OSRM (OpenStreetMap). Višine: Terrarium (AWS) na ~25–30 m, zglajene. Naklon se računa na 80 m (peš, kolo) oziroma 120 m (avto). Mostovi in predori so prepoznani iz OpenStreetMap (Valhalla); tam je višina ocenjena kot ravna črta med vhodom in izhodom in na profilu šrafirana. Nasipi in vkopi niso popravljeni. Hitrost je ves čas taka, kot jo nastaviš z drsnikom. Zemljevid: OpenFreeMap, satelit: Esri.':'You can drag the data panel anywhere on the map; double-tap returns it to the top-left corner. Route: OSRM (OpenStreetMap). Elevation: Terrarium (AWS) at ~25–30 m, smoothed. Gradient is calculated over 80 m (walk, bike) or 120 m (car). Bridges and tunnels are detected from OpenStreetMap (Valhalla); there the elevation is estimated as a straight line between entrance and exit and hatched on the profile. Embankments and cuttings are not corrected. Speed always matches the slider. Map: OpenFreeMap, satellite: Esri.',
+'Viri: zemljevid ©':'Sources: map ©','sodelavci, OpenFreeMap, OpenMapTiles · satelit Esri, Maxar, Earthstar Geographics · višine AWS Terrain Tiles · pot OSRM, Valhalla (FOSSGIS) · fotografije Mapillary':'contributors, OpenFreeMap, OpenMapTiles · satellite Esri, Maxar, Earthstar Geographics · elevation AWS Terrain Tiles · routing OSRM, Valhalla (FOSSGIS) · photos Mapillary',
+'Tapni na zemljevid':'Tap the map','Tapni na zemljevid: {0}':'Tap the map: {0}','start':'start','cilj':'destination',
+'Naklon':'Gradient','Višina':'Elevation','Kadenca':'Cadence','Moč':'Power','Upor':'Resistance','Prevoženo':'Done','Do cilja':'To go','Čas':'Time','Še':'Left',
+'Hitrost':'Speed','Pospešek':'Time-lapse','Iz kabine':'Cockpit','Od zgoraj':'Top-down','Satelit':'Satellite','Fotografije':'Photos','Dodani upor':'Added resistance',
+'Nazaj na izračunano pot':'Back to calculated route','Nazaj na pot':'Back to route','Celozaslonski način':'Full screen','Izhod iz celozaslonskega načina':'Exit full screen','Aktivni čas vožnje':'Active riding time','Uredi pot':'Edit route',
+'Zamenjaj svetlo/temno temo':'Switch light/dark theme','Svetla / temna tema':'Light / dark theme','npr. Ljubljana, Prešernov trg':'e.g. Ljubljana, Prešernov trg','npr. Vršič':'e.g. Vršič',
+'Izberi start na zemljevidu':'Pick start on map','Izberi cilj na zemljevidu':'Pick destination on map','Mapillary žeton':'Mapillary token','Pomanjšaj ploščo':'Minimise panel','Povečaj ploščo':'Expand panel','Fotografija ulice':'Street photo',
+'Začni':'Start','Pavza':'Pause','Nadaljuj':'Resume','Znova':'Again','Ponastavi':'Reset','Več možnosti':'More options','Manj možnosti':'Fewer options','Počasneje':'Slower','Hitreje':'Faster','Hitrost v km/h':'Speed in km/h','Pogled':'View',
+'Zmanjšaj dodani upor':'Decrease added resistance','Povečaj dodani upor':'Increase added resistance','Povečaj':'Zoom in','Pomanjšaj':'Zoom out',
+'Sever je zgoraj (tapni za smer vožnje zgoraj)':'North up (tap for heading up)','Smer vožnje je zgoraj (tapni za sever zgoraj)':'Heading up (tap for north up)','Jezik':'Language',
+'Ne najdem kraja: {0}':'Place not found: {0}','Za pot, prilagojeno novemu prevoznemu sredstvu (kolesarske, peš poti), pritisni Izračunaj pot.':'For a route suited to the new mode of travel (cycle or foot paths), press Calculate route.',
+'Nalagam višine: {0} / {1}':'Loading elevation: {0} / {1}','Nalagam višine (Open-Meteo): {0} %':'Loading elevation (Open-Meteo): {0} %','Poti ni mogoče najti.':'No route found.','Vpiši start.':'Enter a start.','Vpiši cilj.':'Enter a destination.','Iščem: {0}':'Searching: {0}','Računam pot …':'Calculating route …',
+'Pot je pripravljena. Pritisni Začni.':'Route ready. Press Start.','Napaka pri povezavi s storitvijo.':'Could not reach the service.','Preverjam mostove in predore: {0} %':'Checking bridges and tunnels: {0} %',
+'Dolžina':'Length','Čas vožnje':'Travel time','Vzpon / spust':'Climb / descent','Simulacija ({0}×)':'Simulation ({0}×)','Najvišja / najnižja':'Highest / lowest','Najstrmeje gor / dol':'Steepest up / down','Mostovi':'Bridges','Predori':'Tunnels','ni podatka':'no data',
+'Višinski profil se prikaže, ko izračunaš pot.':'The elevation profile appears once you calculate a route.','Prispel si na cilj.':'You have arrived.','Predor':'Tunnel','Most':'Bridge',
+'Brez žetona: odpri Mapillary':'No token: open Mapillary','Fotografija':'Photo','Tu ni fotografij':'No photos here','obr/min':'rpm','naklon {0} %':'gradient {0} %',
+'FTMS, kolo samo izračuna upor iz naklona':'FTMS, bike calculates resistance from gradient','FTMS, nastavljanje stopnje upora':'FTMS, resistance level control','FTMS, upora ni mogoče nastavljati':'FTMS, resistance cannot be set',
+'Celozaslonski način tu ni dovoljen, ker je stran odprta v predogledu (npr. v aplikaciji Claude). Odpri jo v Chromu prek svoje povezave Netlify.':'Full screen is not allowed here because the page is open in a preview (e.g. in the Claude app). Open it in Chrome via your own link.',
+'Ta brskalnik ne dovoli celozaslonskega načina za to stran. Uporabi Chrome ali stran dodaj na začetni zaslon.':'This browser does not allow full screen for this page. Use Chrome or add the page to your home screen.',
+'Celozaslonski način ni na voljo v tem brskalniku.':'Full screen is not available in this browser.',
+'Ta brskalnik ne podpira Web Bluetooth ali stran ni odprta prek https. Uporabi Chrome in stran odpri prek https.':'This browser does not support Web Bluetooth or the page is not open over https. Use Chrome and open the page over https.',
+'Povezujem z {0} …':'Connecting to {0} …','napravo':'device','kolesom':'bike','Povezava prekinjena.':'Disconnected.','Prekini povezavo s kolesom':'Disconnect bike',
+'Povezano z {0} ({1}). Začni poganjati; ko se pokaže hitrost, pritisni Začni.':'Connected to {0} ({1}). Start pedalling; when speed appears, press Start.',
+'Povezano, a kolo ne pošilja podatkov. Odpri Diagnostiko, poskusi naslov 0D in poveži znova, in mi pošlji dnevnik.':'Connected, but the bike sends no data. Open Diagnostics, try address 0D, reconnect, and send the log.',
+'Povezano, a kolo ne pošilja podatkov. Odpri Diagnostiko in mi pošlji dnevnik.':'Connected, but the bike sends no data. Open Diagnostics and send the log.','Napaka: {0}':'Error: {0}'
+};
+let LANG=(()=>{const v=store.get('lang',null);return v||((navigator.language||'').toLowerCase().startsWith('sl')?'sl':'en')})();
+function t(k,...a){let s=LANG==='en'&&EN[k]!=null?EN[k]:k;a.forEach((v,i)=>{s=s.split('{'+i+'}').join(v)});return s}
+const STYLE='https://tiles.openfreemap.org/styles/liberty';
+const DEM='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const SAT='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const STEP=20, DEFSPD={car:70,bike:18,foot:5};
+const LIM={foot:[2,8,.5],bike:[8,45,1],car:[20,130,5]};
+const S={pts:null,total:0,V:[],T:[],dist:0,tR:0,playing:false,bear:0,from:null,to:null,pick:null,follow:false,sat:store.get('sat','1')==='1',photo:false,lastPhoto:0,photoBusy:false};
+const RAD=Math.PI/180;
+const hav=(a,b)=>{const dLa=(b[1]-a[1])*RAD,dLo=(b[0]-a[0])*RAD,s=Math.sin(dLa/2)**2+Math.cos(a[1]*RAD)*Math.cos(b[1]*RAD)*Math.sin(dLo/2)**2;return 12742000*Math.asin(Math.sqrt(s))};
+const brg=(a,b)=>{const y=Math.sin((b[0]-a[0])*RAD)*Math.cos(b[1]*RAD),x=Math.cos(a[1]*RAD)*Math.sin(b[1]*RAD)-Math.sin(a[1]*RAD)*Math.cos(b[1]*RAD)*Math.cos((b[0]-a[0])*RAD);return (Math.atan2(y,x)/RAD+360)%360};
+const km=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(m<10000?2:1).replace('.',LANG==='sl'?',':'.')+' km';
+const hms=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+const fmt=(n,d=1)=>n.toFixed(d).replace('.',LANG==='sl'?',':'.');
+const COLS=[[-6,'#1d4ed8'],[-2,'#60a5fa'],[2,'#22c55e'],[5,'#eab308'],[8,'#f97316'],[12,'#dc2626'],[1e9,'#7f1d1d']];
+const col=s=>{for(const [t,c] of COLS) if(s<=t) return c;return '#7f1d1d'};
+const status=(t,err)=>{const e=$('status');e.textContent=t;e.className=err?'err':''};
+
+// --- nastavitve
+$('from').value=store.get('from','');$('to').value=store.get('to','');
+$('prof-sel').value=store.get('prof','bike');
+$('mult').value=store.get('mult','5');
+$('token').value=store.get('token','');
+try{const f=JSON.parse(store.get('fromLL','null')),t=JSON.parse(store.get('toLL','null'));if(f&&$('from').value)S.from=f;if(t&&$('to').value)S.to=t}catch(e){}
+
+// --- zemljevida
+const map=new maplibregl.Map({container:'map',style:STYLE,center:[14.8,46.12],zoom:7.4,maxPitch:85,attributionControl:false,pixelRatio:Math.min(window.devicePixelRatio||1,1.5)});
+const ready=new Promise(r=>map.on('load',r));
+const empty={type:'FeatureCollection',features:[]};
+const addRoute=m=>{m.addSource('route',{type:'geojson',data:empty});
+ m.addLayer({id:'rc',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#000','line-opacity':.45,'line-width':['interpolate',['linear'],['zoom'],8,4,16,14]}});
+ m.addLayer({id:'rl',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','c'],'line-width':['interpolate',['linear'],['zoom'],8,2.5,16,9]}});};
+// oznaka položaja kot navaden pin (premik brez ponovne obdelave podatkov)
+const posEl=document.createElement('div');posEl.className='posdot';
+const posMk=new maplibregl.Marker({element:posEl,opacity:'1',opacityWhenCovered:'1'});let posOn=false;
+// --- nastavitve prikaza (3D stavbe, senčenje, nebo, nagib)
+['vBuild','vShade','vSky'].forEach(k=>{const v=store.get(k,null);if(v!=null)$(k).checked=v==='1';$(k).onchange=()=>{store.set(k,$(k).checked?'1':'0');applyView()}});
+$('vPitch').value=store.get('vPitch','72');$('vPitchVal').textContent=$('vPitch').value+'°';
+$('vPitch').oninput=()=>{store.set('vPitch',$('vPitch').value);$('vPitchVal').textContent=$('vPitch').value+'°';if(S.follow&&$('view').value==='3d')map.jumpTo({pitch:+$('vPitch').value})};
+function applyView(){if(!map.getStyle())return;
+ for(const l of map.getStyle().layers)if(l.type==='fill-extrusion')map.setLayoutProperty(l.id,'visibility',$('vBuild').checked?'visible':'none');
+ if(map.getLayer('hs'))map.setLayoutProperty('hs','visibility',$('vShade').checked?'visible':'none');
+ const on=$('vSky').checked;
+ try{map.setSky({'sky-color':'#78aee0','horizon-color':'#dce8f2','fog-color':'#dce8f2','sky-horizon-blend':on?.5:0,'horizon-fog-blend':on?.6:0,'fog-ground-blend':on?.35:0,'atmosphere-blend':on?.8:0})}catch(e){}}
+map.on('load',()=>{
+ const firstSym=(map.getStyle().layers.find(l=>l.type==='symbol')||{}).id;
+ map.addSource('dem',{type:'raster-dem',tiles:[DEM],encoding:'terrarium',tileSize:256,maxzoom:15});
+ map.addSource('demhs',{type:'raster-dem',tiles:[DEM],encoding:'terrarium',tileSize:256,maxzoom:15});
+ map.addSource('sat',{type:'raster',tiles:[SAT],tileSize:256,maxzoom:19,attribution:'Satelit: Esri, Maxar, Earthstar Geographics'});
+ map.addLayer({id:'hs',type:'hillshade',source:'demhs',paint:{'hillshade-exaggeration':.35}},firstSym);
+ map.addLayer({id:'sat',type:'raster',source:'sat',layout:{visibility:S.sat?'visible':'none'}},firstSym);
+ map.setTerrain({source:'dem',exaggeration:1.15});
+ applyView();
+ addRoute(map);
+});
+// lastni gumba za povečavo: med vožnjo spremenita ciljno povečavo, ki ji kamera sledi
+const zoomCtl={onAdd(){const d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group';
+ d.innerHTML='<button type="button" class="maplibregl-ctrl-zoom-in" aria-label="Povečaj" title="Povečaj"><span class="maplibregl-ctrl-icon" aria-hidden="true"></span></button><button type="button" class="maplibregl-ctrl-zoom-out" aria-label="Pomanjšaj" title="Pomanjšaj"><span class="maplibregl-ctrl-icon" aria-hidden="true"></span></button><button type="button" class="maplibregl-ctrl-compass" id="compass" aria-pressed="false"><span class="maplibregl-ctrl-icon" aria-hidden="true"></span></button>';
+ d.children[0].onclick=()=>zoomBy(1);d.children[1].onclick=()=>zoomBy(-1);d.children[2].onclick=northClick;return d},onRemove(){}};
+map.addControl(zoomCtl,'bottom-left');
+// kompas: med vožnjo preklaplja »sever zgoraj« / »smer vožnje zgoraj«, sicer obrne zemljevid proti severu
+S.northUp=store.get('northUp','0')==='1';
+function northUi(){const c=$('compass');if(!c)return;c.classList.toggle('on',S.northUp);c.setAttribute('aria-pressed',S.northUp);
+ const tt=t(S.northUp?'Sever je zgoraj (tapni za smer vožnje zgoraj)':'Smer vožnje je zgoraj (tapni za sever zgoraj)');c.title=tt;c.setAttribute('aria-label',tt)}
+function northClick(){if(S.follow){S.northUp=!S.northUp;store.set('northUp',S.northUp?'1':'0');northUi();if(!S.playing)render(0,true)}
+ else map.easeTo({bearing:0,duration:300})}
+map.on('rotate',()=>{const c=$('compass');if(c)c.firstChild.style.transform='rotate('+(-map.getBearing())+'deg)'});
+northUi();
+function zoomBy(k){if(S.follow){S.zoomT=Math.max(4,Math.min(19,(S.zoomT??map.getZoom())+k));if(!S.playing)map.easeTo({zoom:S.zoomT,duration:250})}else map.easeTo({zoom:map.getZoom()+k,duration:250})}
+// med dotikom ali kolescem miške kamera ne sledi, da gesta (povečava, nagib, sukanje) deluje
+{const el=$('map');let n=0;
+ el.addEventListener('touchstart',e=>{n=e.touches.length;S.touch=true},{passive:true});
+ const end=e=>{n=e.touches.length;if(!n){S.touch=false;S.userUntil=performance.now()+400}};
+ el.addEventListener('touchend',end,{passive:true});el.addEventListener('touchcancel',end,{passive:true});
+ el.addEventListener('mousedown',()=>{S.touch=true});addEventListener('mouseup',()=>{if(S.touch&&!n){S.touch=false;S.userUntil=performance.now()+400}});
+ el.addEventListener('wheel',()=>{S.userUntil=performance.now()+500},{passive:true})}
+$('sat').classList.toggle('on',S.sat);
+$('sat').onclick=()=>{S.sat=!S.sat;store.set('sat',S.sat?'1':'0');$('sat').classList.toggle('on',S.sat);if(map.getLayer('sat'))map.setLayoutProperty('sat','visibility',S.sat?'visible':'none')};
+
+// --- start / cilj
+const mk={from:null,to:null};
+const setMarker=w=>{if(mk[w])mk[w].remove();if(S[w])mk[w]=new maplibregl.Marker({color:w==='from'?'#16a34a':'#dc2626'}).setLngLat(S[w]).addTo(map)};
+ready.then(()=>{setMarker('from');setMarker('to')});
+const short=n=>n.split(',').slice(0,2).join(',').trim();
+async function geocode(q){const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language='+LANG+'&q='+encodeURIComponent(q));const j=await r.json();if(!j.length)throw new Error(t('Ne najdem kraja: {0}',q));return {ll:[+j[0].lon,+j[0].lat],name:short(j[0].display_name)}}
+async function revgeo(ll){try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language='+LANG+'&lat=${ll[1]}&lon=${ll[0]}`);const j=await r.json();return j.display_name?short(j.display_name):null}catch(e){return null}}
+const pick=w=>{S.pick=w;$('pickhint').style.display='block';$('pickhint').textContent=t('Tapni na zemljevid: {0}',t(w==='from'?'start':'cilj'))};
+$('pickFrom').onclick=()=>pick('from');$('pickTo').onclick=()=>pick('to');
+map.on('click',async e=>{if(!S.pick)return;const w=S.pick;S.pick=null;$('pickhint').style.display='none';
+ S[w]=[e.lngLat.lng,e.lngLat.lat];setMarker(w);$(w).value=fmt(S[w][1],5)+', '+fmt(S[w][0],5);
+ const n=await revgeo(S[w]);if(n)$(w).value=n;store.set(w,$(w).value);store.set(w+'LL',JSON.stringify(S[w]))});
+['from','to'].forEach(w=>$(w).addEventListener('input',()=>{S[w]=null}));
+// hitrost: drsnik v mejah izbranega prevoznega sredstva, spremenljiv tudi med vožnjo
+function setLimits(keep){const p=$('prof-sel').value,[a,b,st]=LIM[p],sp=$('speed');
+ const v=keep!=null?Math.min(b,Math.max(a,+keep||DEFSPD[p])):DEFSPD[p];
+ sp.min=a;sp.max=b;sp.step=st;sp.value=v;spdLabel()}
+function spdLabel(){const v=+$('speed').value;$('spdVal').textContent=(Number.isInteger(v)?v:fmt(v))+' km/h'}
+function speedChanged(){store.set('speed',$('speed').value);spdLabel();if(S.pts){recompute();if(!S.playing)render(0,true)}}
+const nudge=k=>{const sp=$('speed'),st=+sp.step;sp.value=Math.min(+sp.max,Math.max(+sp.min,+sp.value+k*st));speedChanged()};
+$('speed').oninput=speedChanged;
+$('slower').onclick=()=>nudge(-1);$('faster').onclick=()=>nudge(1);
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;
+ if(e.key==='+'||e.key==='ArrowUp'){nudge(1);e.preventDefault()}else if(e.key==='-'||e.key==='ArrowDown'){nudge(-1);e.preventDefault()}
+ else if(e.key===' '&&S.pts){S.playing?pause():play();e.preventDefault()}});
+setLimits(store.get('speed',DEFSPD[$('prof-sel').value]));
+function profUi(){const v=$('prof-sel').value,conn=!!(window.__bk&&window.__bk());
+ for(const b of document.querySelectorAll('.pm')){const on=b.dataset.p===v;b.setAttribute('aria-pressed',on);b.classList.toggle('on',on&&v!=='bike');
+  b.classList.toggle('bk-off',on&&v==='bike'&&!conn);b.classList.toggle('bk-on',on&&v==='bike'&&conn)}}
+const profCls=()=>{document.body.classList.toggle('prof-bike',$('prof-sel').value==='bike');profUi()};profCls();
+for(const b of document.querySelectorAll('.pm'))b.onclick=()=>{if($('prof-sel').value===b.dataset.p)return;$('prof-sel').value=b.dataset.p;$('prof-sel').onchange()};
+$('prof-sel').onchange=()=>{const p=$('prof-sel').value;profCls();if(p!=='bike'&&B.wch&&B.dev)B.dev.gatt.disconnect();setLimits(null);store.set('prof',p);store.set('speed',$('speed').value);
+ if(S.pts){finish(true);status(t('Za pot, prilagojeno novemu prevoznemu sredstvu (kolesarske, peš poti), pritisni Izračunaj pot.'))}};
+$('mult').onchange=()=>{store.set('mult',$('mult').value);if(S.pts)stats()};
+$('token').onchange=()=>store.set('token',$('token').value.trim());
+$('edit').onclick=()=>{$('side').classList.remove('collapsed');document.body.classList.add('editing')};
+
+// --- višine iz ploščic Terrarium
+const cv=document.createElement('canvas');cv.width=cv.height=256;const cx=cv.getContext('2d',{willReadFrequently:true});
+const gxy=(ll,z)=>{const n=256*2**z,s=Math.sin(ll[1]*RAD);return [(ll[0]+180)/360*n,(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n]};
+async function elevations(pts){
+ const z=S.total<($('prof-sel').value==='car'?25000:60000)?13:S.total<300000?12:11, need=new Set(), G=pts.map(p=>gxy([p.lon,p.lat],z));
+ for(const [x,y] of G){for(const ix of [Math.floor(x-.5),Math.floor(x+.5)])for(const iy of [Math.floor(y-.5),Math.floor(y+.5)])need.add(z+'/'+Math.floor(ix/256)+'/'+Math.floor(iy/256))}
+ const keys=[...need],tiles=new Map();let k=0,done=0;
+ const work=async()=>{while(k<keys.length){const key=keys[k++],[zz,x,y]=key.split('/');
+  try{const r=await fetch(DEM.replace('{z}',zz).replace('{x}',x).replace('{y}',y));if(!r.ok)throw 0;const b=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});cx.drawImage(b,0,0);tiles.set(key,cx.getImageData(0,0,256,256).data)}catch(e){tiles.set(key,null)}
+  status(t('Nalagam višine: {0} / {1}',++done,keys.length))}};
+ await Promise.all(Array.from({length:6},work));
+ const px=(ix,iy)=>{const tx=Math.floor(ix/256),ty=Math.floor(iy/256),d=tiles.get(z+'/'+tx+'/'+ty);if(!d)return NaN;const o=((iy-ty*256)*256+(ix-tx*256))*4;return d[o]*256+d[o+1]+d[o+2]/256-32768};
+ let bad=0;
+ G.forEach(([x,y],i)=>{const fx=x-.5,fy=y-.5,x0=Math.floor(fx),y0=Math.floor(fy),a=fx-x0,b=fy-y0;
+  const e=px(x0,y0)*(1-a)*(1-b)+px(x0+1,y0)*a*(1-b)+px(x0,y0+1)*(1-a)*b+px(x0+1,y0+1)*a*b;pts[i].e=e;if(isNaN(e))bad++});
+ if(bad>pts.length*.2)await openMeteo(pts);
+ let last=null;for(const p of pts){if(isNaN(p.e)){p.e=last??0}else last=p.e}
+}
+async function openMeteo(pts){
+ for(let i=0;i<pts.length;i+=100){const sl=pts.slice(i,i+100);status(t('Nalagam višine (Open-Meteo): {0} %',Math.min(100,Math.round(i/pts.length*100))));
+  const r=await fetch('https://api.open-meteo.com/v1/elevation?latitude='+sl.map(p=>p.lat.toFixed(5)).join(',')+'&longitude='+sl.map(p=>p.lon.toFixed(5)).join(','));
+  const j=await r.json();(j.elevation||[]).forEach((e,k)=>{sl[k].e=e})}
+}
+
+// --- izračun poti
+async function route(prof,a,b){
+ const q=`${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`;
+ const urls=['https://routing.openstreetmap.de/routed-'+prof+'/route/v1/driving/'+q];if(prof==='car')urls.push('https://router.project-osrm.org/route/v1/driving/'+q);
+ let err;for(const u of urls){try{const r=await fetch(u);const j=await r.json();if(j.code!=='Ok'||!j.routes.length)throw new Error(t('Poti ni mogoče najti.'));return j.routes[0]}catch(e){err=e}}
+ throw err;
+}
+$('form').onsubmit=async e=>{e.preventDefault();pause();$('go').disabled=true;
+ try{
+  for(const w of ['from','to']){const v=$(w).value.trim();if(!v)throw new Error(t(w==='from'?'Vpiši start.':'Vpiši cilj.'));
+   if(!S[w]){status(t('Iščem: {0}',v));const g=await geocode(v);S[w]=g.ll;$(w).value=g.name;setMarker(w)}
+   store.set(w,$(w).value);store.set(w+'LL',JSON.stringify(S[w]))}
+  status(t('Računam pot …'));
+  const r=await route($('prof-sel').value,S.from,S.to);
+  build(r.geometry.coordinates);
+  await elevations(S.pts);
+  S.pts.forEach(p=>{p.r=p.e;p.k=null});
+  await structures(S.pts);
+  fixStructures(S.pts);
+  finish();
+  status(t('Pot je pripravljena. Pritisni Začni.'));
+  $('sumFrom').textContent=$('from').value;$('sumTo').textContent='→ '+$('to').value+' · '+km(S.total);
+  $('side').classList.add('collapsed');document.body.classList.remove('editing');
+  S.snap={from:$('from').value,to:$('to').value,fromLL:S.from,toLL:S.to,prof:$('prof-sel').value,speed:$('speed').value};
+ }catch(err){status(err.message||t('Napaka pri povezavi s storitvijo.'),true)}
+ $('go').disabled=false};
+
+function build(c){
+ const cd=[0];for(let j=1;j<c.length;j++)cd[j]=cd[j-1]+hav(c[j-1],c[j]);
+ const tot=cd[cd.length-1],pts=[];let j=0;
+ for(let d=0;;d+=STEP){if(d>tot)d=tot;while(j<c.length-2&&cd[j+1]<d)j++;
+  const L=cd[j+1]-cd[j],f=L>0?(d-cd[j])/L:0;
+  pts.push({d,lon:c[j][0]+(c[j+1][0]-c[j][0])*f,lat:c[j][1]+(c[j+1][1]-c[j][1])*f,e:0,s:0});
+  if(d>=tot)break}
+ if(pts.length<2)pts.push({...pts[0],d:pts[0].d+1});
+ S.pts=pts;S.total=pts[pts.length-1].d;
+}
+// --- mosti in predori: oznake iz OpenStreetMap prek Valhalla (trace_attributes)
+const COST={car:'auto',bike:'bicycle',foot:'pedestrian'};
+async function structures(P){
+ const CH=2000,cost=COST[$('prof-sel').value]||'auto';S.structOk=true;
+ for(let o=0;o<P.length;o+=CH){const sl=P.slice(o,o+CH);
+  status(t('Preverjam mostove in predore: {0} %',Math.round(o/P.length*100)));
+  try{const r=await fetch('https://valhalla1.openstreetmap.de/trace_attributes',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({shape:sl.map(p=>({lat:+p.lat.toFixed(6),lon:+p.lon.toFixed(6)})),costing:cost,shape_match:'map_snap',
+     trace_options:{search_radius:25},filters:{attributes:['edge.tunnel','edge.bridge','matched.edge_index','matched.type'],action:'include'}})});
+   const j=await r.json();if(!j.edges||!j.matched_points)throw 0;
+   j.matched_points.forEach((m,k)=>{const e=m.edge_index!=null?j.edges[m.edge_index]:null;if(e&&sl[k])sl[k].k=e.tunnel?'t':e.bridge?'b':null});
+  }catch(e){S.structOk=false}}
+}
+function fixStructures(P){
+ const n=P.length,OFF=2;S.struct=[];let i=0;
+ while(i<n){if(!P[i].k){i++;continue}
+  let j=i;while(j+1<n&&(P[j+1].k||(j+2<n&&P[j+2].k&&P[j+2].k===P[i].k)))j++;
+  const kind=P.slice(i,j+1).filter(p=>p.k==='t').length*2>j-i+1?'t':'b';
+  for(let k=i;k<=j;k++)P[k].k=kind;
+  const a=Math.max(0,i-OFF),b=Math.min(n-1,j+OFF);
+  if(b>a){const ea=P[a].r,eb=P[b].r;for(let k=a+1;k<b;k++)P[k].r=ea+(eb-ea)*(P[k].d-P[a].d)/(P[b].d-P[a].d)}
+  S.struct.push({kind,len:P[j].d-P[i].d+STEP});i=j+1}
+}
+// okno glajenja (W) in osnova naklona (K) v točkah po 20 m, glede na prevozno sredstvo
+const WIN={foot:[1,2],bike:[2,2],car:[3,3]};
+function finish(keep){
+ const P=S.pts,n=P.length,[W,K]=WIN[$('prof-sel').value]||WIN.car;
+ P.forEach(p=>{if(p.r==null)p.r=p.e});const raw=P.map(p=>p.r);
+ P.forEach((p,i)=>{let s=0,c=0;for(let k=i-W;k<=i+W;k++)if(k>=0&&k<n){s+=raw[k];c++}p.e=s/c});
+ P.forEach((p,i)=>{const a=Math.max(0,i-K),b=Math.min(n-1,i+K),dd=P[b].d-P[a].d;p.s=dd>0?Math.max(-35,Math.min(35,(P[b].e-P[a].e)/dd*100)):0});
+ // obarvana pot
+ const fs=[];let cur=null;
+ for(let i=0;i<n-1;i++){const c=col((P[i].s+P[i+1].s)/2);
+  if(!cur||cur.properties.c!==c){cur={type:'Feature',properties:{c},geometry:{type:'LineString',coordinates:cur?[cur.geometry.coordinates.at(-1)]:[[P[i].lon,P[i].lat]]}};fs.push(cur)}
+  cur.geometry.coordinates.push([P[i+1].lon,P[i+1].lat])}
+ const fc={type:'FeatureCollection',features:fs};
+ ready.then(()=>{map.getSource('route').setData(fc);if(!keep)overview()});
+ $('hud').style.display='block';placeHud();
+ $('play').disabled=false;$('reset').disabled=false;document.body.classList.add('ready');requestAnimationFrame(()=>{map.resize();drawProfile()});
+ if(!keep){S.dist=0;S.act=0}recompute();drawProfile();render(0,true);
+}
+const bounds=()=>{const b=new maplibregl.LngLatBounds();S.pts.forEach(p=>b.extend([p.lon,p.lat]));return b};
+const overview=()=>{S.follow=false;map.setPadding({top:0,bottom:0,left:0,right:0});map.fitBounds(bounds(),{padding:50,pitch:0,bearing:0,duration:800})};
+
+// --- hitrosti in časi
+function recompute(){
+ const P=S.pts,v=Math.max(.3,(+$('speed').value||DEFSPD.car)/3.6),V=P.map(()=>v),T=[0];
+ for(let i=1;i<P.length;i++)T[i]=T[i-1]+(P[i].d-P[i-1].d)/V[i-1];
+ S.V=V;S.T=T;S.tR=Tat(S.dist);stats();
+}
+const idx=d=>Math.max(0,Math.min(S.pts.length-2,Math.floor(d/STEP)));
+const Tat=d=>{const i=idx(d),P=S.pts,f=(d-P[i].d)/((P[i+1].d-P[i].d)||1);return S.T[i]+(S.T[i+1]-S.T[i])*f};
+const Dat=t=>{const T=S.T;let lo=0,hi=T.length-1;if(t>=T[hi])return S.total;while(hi-lo>1){const m=(lo+hi)>>1;if(T[m]<=t)lo=m;else hi=m}const f=(t-T[lo])/((T[hi]-T[lo])||1);return S.pts[lo].d+(S.pts[hi].d-S.pts[lo].d)*f};
+const at=d=>{const i=idx(d),a=S.pts[i],b=S.pts[i+1],f=Math.max(0,Math.min(1,(d-a.d)/((b.d-a.d)||1)));return {lon:a.lon+(b.lon-a.lon)*f,lat:a.lat+(b.lat-a.lat)*f,e:a.e+(b.e-a.e)*f,s:a.s+(b.s-a.s)*f,v:S.V[i]}};
+function stats(){
+ const P=S.pts;let up=0,dn=0,mx=-1e9,mn=1e9,su=0,sd=0;
+ for(let i=1;i<P.length;i++){const x=P[i].e-P[i-1].e;if(x>0)up+=x;else dn-=x}
+ for(const p of P){mx=Math.max(mx,p.e);mn=Math.min(mn,p.e);su=Math.max(su,p.s);sd=Math.min(sd,p.s)}
+ const tt=S.T[S.T.length-1],mu=+$('mult').value;
+ const it=[[t('Dolžina'),km(S.total)],[t('Čas vožnje'),hms(tt)],[t('Vzpon / spust'),Math.round(up)+' / '+Math.round(dn)+' m'],[t('Simulacija ({0}×)',mu),hms(tt/mu)],[t('Najvišja / najnižja'),Math.round(mx)+' / '+Math.round(mn)+' m'],[t('Najstrmeje gor / dol'),fmt(su)+' / '+fmt(sd)+' %']];
+ const sb=(S.struct||[]).filter(x=>x.kind==='b'),st=(S.struct||[]).filter(x=>x.kind==='t'),sum=a=>km(a.reduce((q,x)=>q+x.len,0));
+ it.push([t('Mostovi'),S.structOk===false&&!sb.length?t('ni podatka'):sb.length+' · '+sum(sb)],[t('Predori'),S.structOk===false&&!st.length?t('ni podatka'):st.length+' · '+sum(st)]);
+ $('stats').innerHTML=it.map(([a,b])=>'<div><span>'+a+'</span><b></b></div>').join('');
+ [...$('stats').querySelectorAll('b')].forEach((el,i)=>el.textContent=it[i][1]);
+}
+
+// --- višinski profil
+const pc=$('pc');let base=null,PL=36,PR=8,PT=8,PB=18;
+function drawProfile(){
+ const W=pc.clientWidth,H=pc.clientHeight,r=devicePixelRatio||1;if(!W||!H)return;pc.width=W*r;pc.height=H*r;
+ base=document.createElement('canvas');base.width=W*r;base.height=H*r;const g=base.getContext('2d');g.scale(r,r);
+ const css=getComputedStyle(document.body),ink=css.color,mute=getComputedStyle($('sumline')).color;
+ g.font='11px Barlow,sans-serif';
+ if(!S.pts){g.fillStyle=mute;g.fillText(t('Višinski profil se prikaže, ko izračunaš pot.'),12,H/2+4);blit();return}
+ const P=S.pts;let mn=1e9,mx=-1e9;P.forEach(p=>{mn=Math.min(mn,p.e);mx=Math.max(mx,p.e)});
+ const pad=Math.max(10,(mx-mn)*.12);mn-=pad;mx+=pad;
+ const X=d=>PL+d/S.total*(W-PL-PR),Y=e=>PT+(1-(e-mn)/(mx-mn))*(H-PT-PB);
+ for(let x=PL;x<W-PR;x++){const d=(x-PL)/(W-PL-PR)*S.total,p=at(d);g.fillStyle=col(p.s);g.globalAlpha=.85;g.fillRect(x,Y(p.e),1.2,H-PB-Y(p.e))}
+ g.globalAlpha=1;
+ const hc=document.createElement('canvas');hc.width=hc.height=6;const hg=hc.getContext('2d');hg.strokeStyle='rgba(255,255,255,.75)';hg.lineWidth=1.5;hg.beginPath();hg.moveTo(0,6);hg.lineTo(6,0);hg.stroke();
+ g.fillStyle=g.createPattern(hc,'repeat');
+ for(let x=PL;x<W-PR;x++){const d=(x-PL)/(W-PL-PR)*S.total,q=P[idx(d)];if(q.k){const y=Y(at(d).e);g.fillRect(x,y,1.2,H-PB-y)}}
+ g.strokeStyle=ink;g.lineWidth=1.5;g.beginPath();
+ for(let x=PL;x<W-PR;x+=2){const d=(x-PL)/(W-PL-PR)*S.total,y=Y(at(d).e);x===PL?g.moveTo(x,y):g.lineTo(x,y)}g.stroke();
+ g.fillStyle=mute;g.textAlign='right';g.fillText(Math.round(mx-pad)+' m',PL-4,Y(mx-pad)+4);g.fillText(Math.round(mn+pad)+' m',PL-4,Y(mn+pad)+4);
+ g.textAlign='left';g.fillText('0',PL,H-4);g.textAlign='center';if(W>420)g.fillText(km(S.total/2),X(S.total/2),H-4);g.textAlign='right';g.fillText(km(S.total),W-PR,H-4);
+ S._Y=Y;S._mn=mn;S._mx=mx;blit();
+}
+function blit(){const g=pc.getContext('2d'),r=devicePixelRatio||1;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,pc.width,pc.height);if(base&&base.width&&base.height)g.drawImage(base,0,0);
+ if(!S.pts)return;g.scale(r,r);const W=pc.clientWidth,H=pc.clientHeight,x=PL+S.dist/S.total*(W-PL-PR),p=at(S.dist);
+ g.strokeStyle='#f5c400';g.lineWidth=2;g.beginPath();g.moveTo(x,PT);g.lineTo(x,H-PB);g.stroke();
+ g.fillStyle='#f5c400';g.strokeStyle='#15191d';g.beginPath();g.arc(x,S._Y(p.e),5,0,7);g.fill();g.stroke()}
+// --- premikanje podatkovne plošče (položaj se shrani kot delež velikosti zemljevida)
+const hud=$('hud');let hd=null;
+const hudRange=()=>{const st=$('stage');return [Math.max(0,st.clientWidth-hud.offsetWidth),Math.max(0,st.clientHeight-hud.offsetHeight)]};
+function placeHud(){let p=null;try{p=JSON.parse(store.get('hudPos','null'))}catch(e){}
+ if(!p||!hud.offsetWidth){hud.style.left='';hud.style.top='';return}
+ const [W,H]=hudRange();hud.style.left=Math.round(p.x*W)+'px';hud.style.top=Math.round(p.y*H)+'px'}
+hud.addEventListener('pointerdown',e=>{if(e.target.closest('#hudMin'))return;hd={x:e.clientX,y:e.clientY,l:hud.offsetLeft,t:hud.offsetTop};hud.setPointerCapture(e.pointerId);hud.classList.add('drag');e.preventDefault()});
+hud.addEventListener('pointermove',e=>{if(!hd)return;const [W,H]=hudRange();
+ hud.style.left=Math.max(0,Math.min(W,hd.l+e.clientX-hd.x))+'px';hud.style.top=Math.max(0,Math.min(H,hd.t+e.clientY-hd.y))+'px'});
+const hudEnd=()=>{if(!hd)return;hd=null;hud.classList.remove('drag');const [W,H]=hudRange();
+ store.set('hudPos',JSON.stringify({x:W?hud.offsetLeft/W:0,y:H?hud.offsetTop/H:0}))};
+hud.addEventListener('pointerup',hudEnd);hud.addEventListener('pointercancel',hudEnd);
+hud.addEventListener('dblclick',e=>{if(e.target.closest('#hudMin'))return;try{localStorage.removeItem('vp_hudPos')}catch(e){}placeHud()});
+const hudSave=()=>{const [W,H]=hudRange();hud.style.left=Math.min(W,hud.offsetLeft)+'px';hud.style.top=Math.min(H,hud.offsetTop)+'px';
+ store.set('hudPos',JSON.stringify({x:W?hud.offsetLeft/W:0,y:H?hud.offsetTop/H:0}))};
+function setHudMin(m){hud.classList.toggle('min',m);$('hudMin').textContent=m?'+':'–';$('hudMin').setAttribute('aria-pressed',m);
+ $('hudMin').setAttribute('aria-label',t(m?'Povečaj ploščo':'Pomanjšaj ploščo'));store.set('hudMin',m?'1':'0')}
+setHudMin(store.get('hudMin','0')==='1');
+$('hudMin').onclick=e=>{e.stopPropagation();const l=hud.offsetLeft,t=hud.offsetTop;setHudMin(!hud.classList.contains('min'));
+ if(hud.style.left){hud.style.left=l+'px';hud.style.top=t+'px';hudSave()}};
+const roStage=new ResizeObserver(()=>placeHud());roStage.observe($('stage'));
+const ro=new ResizeObserver(()=>{drawProfile();map.resize()});ro.observe($('prof'));
+const redraw=()=>{drawProfile();render(0,true)};
+let drag=false;
+const seek=e=>{if(!S.pts)return;const r=pc.getBoundingClientRect(),f=(e.clientX-r.left-PL)/(r.width-PL-PR);setDist(Math.max(0,Math.min(1,f))*S.total)};
+$('prof').addEventListener('pointerdown',e=>{drag=true;$('prof').setPointerCapture(e.pointerId);seek(e)});
+$('prof').addEventListener('pointermove',e=>{if(drag)seek(e)});
+$('prof').addEventListener('pointerup',()=>{drag=false});
+function setDist(d){S.dist=d;S.tR=Tat(d);if(!B.live())S.act=S.tR;render(0,true)}
+
+// --- simulacija
+let last=null;
+function frame(ts){if(!S.playing){last=null;return}
+ const dt=last==null?0:Math.min(.1,(ts-last)/1000);last=ts;
+ // aktivni čas: šteje le, ko se premikaš (pri kolesu, ko poganjaš)
+ if(B.live()){S.dist=Math.min(S.total,S.dist+B.kmh/3.6*dt);S.tR+=dt;if(B.kmh>0.5)S.act=(S.act||0)+dt}
+ else{const sd=dt*(+$('mult').value);S.tR+=sd;S.act=(S.act||0)+sd;S.dist=Dat(S.tR)}
+ B.tick();
+ if(S.dist>=S.total){S.dist=S.total;pause();setPlay('play','Znova');status(t('Prispel si na cilj.'))}
+ render(dt,!S.playing);if(S.playing)requestAnimationFrame(frame)}
+function camOn(){S.follow=true;const v=$('view').value,p=$('prof-sel').value,h=$('stage').clientHeight;
+ map.setPadding(v==='3d'?{top:Math.round(h*.38),bottom:0,left:0,right:0}:{top:0,bottom:0,left:0,right:0});
+ if(S.zoomT==null||S.zoomView!==v){S.zoomT=v==='3d'?(p==='car'?16.3:17.2):(p==='car'?15:16.2);S.zoomView=v}
+ map.jumpTo({pitch:v==='3d'?(+$('vPitch').value||72):0,zoom:S.zoomT})}
+const ICO={play:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',pause:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'};
+function setPlay(i,label){S.playIco=i;S.playLab=label;const b=$('play');b.innerHTML=ICO[i];b.setAttribute('aria-label',t(label));b.title=t(label)}
+function play(){if(!S.pts)return;if(S.dist>=S.total)setDist(0);S.playing=true;setPlay('pause','Pavza');$('play').classList.remove('pri');camOn();render(0,true);requestAnimationFrame(frame)}
+function pause(){S.playing=false;setPlay('play','Nadaljuj');$('play').classList.add('pri')}
+$('play').onclick=()=>S.playing?pause():play();
+$('reset').onclick=()=>{pause();setPlay('play','Začni');setDist(0);overview()};
+$('view').onchange=()=>{if(S.follow)camOn();render(0,true)};
+function render(dt,snap){
+ if(!S.pts)return;const p=at(S.dist),ahead=at(Math.min(S.total,S.dist+($('prof-sel').value==='car'?70:40)));
+ let tb=S.dist>=S.total-1?S.bear:brg([p.lon,p.lat],[ahead.lon,ahead.lat]);
+ const diff=((tb-S.bear+540)%360)-180;S.bear=(S.bear+(snap?diff:diff*(1-Math.exp(-dt/.45)))+360)%360;
+ posMk.setLngLat([p.lon,p.lat]);if(!posOn){posMk.addTo(map);posOn=true}
+ const now=performance.now();
+ if(S.follow){
+  if(S.touch||now<(S.userUntil||0))S.zoomT=map.getZoom();
+  else{const z0=map.getZoom(),zt=S.zoomT??z0,z=snap?zt:z0+(zt-z0)*(1-Math.exp(-dt/.25));map.jumpTo({center:[p.lon,p.lat],bearing:S.northUp?0:S.bear,zoom:z})}}
+ // 6: plošča in profil se osvežita največ 5-krat na sekundo
+ if(!snap&&now-(S.lastUi||0)<200){if(S.photo&&S.playing&&now-S.lastPhoto>2500)photo(p);return}
+ S.lastUi=now;
+ const s=Math.round(p.s*10)/10;
+ const c=col(p.s),arr=s>1?'↗':s<-1?'↘':'→',ink=['#1d4ed8','#dc2626','#7f1d1d'].includes(c)?'#fff':'#15191d';
+ for(const [w,a] of [['hSw','hArrow'],['hSw2','hArr2']]){$(w).style.background=c;$(a).textContent=arr;$(a).style.color=ink}
+ $('hGrade').textContent=(s>0?'+':'')+fmt(s)+' %';
+ const ko=S.pts[idx(S.dist)].k,ho=$('hObj');ho.style.display=ko?'block':'none';ho.textContent=ko==='t'?t('Predor'):ko==='b'?t('Most'):'';
+ const live=B.live();
+ const spd=live?fmt(B.kmh):String(Math.round(p.v*3.6));
+ $('hEle').textContent=Math.round(p.e)+' m';$('hSpdBig').textContent=spd;
+ $('hDone').textContent=km(S.dist);$('hLeft').textContent=km(S.total-S.dist);
+ $('hTime').textContent=hms(S.tR);$('sumTime').textContent=hms(S.act||0);$('hEta').textContent=live?(B.kmh>1?hms((S.total-S.dist)/(B.kmh/3.6)):'–'):hms(S.T[S.T.length-1]-S.tR);
+ $('hSpd2').textContent=spd+' km/h';
+ blit();
+ if(S.photo&&(snap||(S.playing&&now-S.lastPhoto>2500)))photo(p);
+}
+
+// --- Mapillary
+$('photoBtn').onclick=()=>{S.photo=!S.photo;$('photoBtn').classList.toggle('on',S.photo);$('photo').style.display=S.photo?'block':'none';if(S.photo&&S.pts)photo(at(S.dist))};
+async function photo(p){
+ S.lastPhoto=performance.now();
+ $('plink').href=`https://www.mapillary.com/app/?lat=${p.lat}&lng=${p.lon}&z=18&focus=photo`;
+ const tok=$('token').value.trim();
+ if(!tok){$('pimg').removeAttribute('src');$('pcap').textContent=t('Brez žetona: odpri Mapillary');return}
+ if(S.photoBusy)return;S.photoBusy=true;
+ try{const dl=.0007,dn=dl/Math.cos(p.lat*RAD);
+  const u=`https://graph.mapillary.com/images?access_token=${encodeURIComponent(tok)}&fields=id,thumb_1024_url,computed_compass_angle,captured_at,geometry&limit=40&bbox=${p.lon-dn},${p.lat-dl},${p.lon+dn},${p.lat+dl}`;
+  const j=await (await fetch(u)).json();if(j.error)throw new Error(j.error.message);
+  let best=null,bs=1e9;
+  for(const im of j.data||[]){const c=im.geometry.coordinates,dist=hav([p.lon,p.lat],c),a=im.computed_compass_angle,ad=a==null?90:Math.abs(((a-S.bear+540)%360)-180),sc=dist+ad*.6;if(sc<bs){bs=sc;best=im}}
+  if(best){$('pimg').src=best.thumb_1024_url;$('pcap').textContent=best.captured_at?new Date(best.captured_at).toLocaleDateString(LANG==='sl'?'sl-SI':'en-GB'):t('Fotografija');
+   $('plink').href='https://www.mapillary.com/app/?pKey='+best.id+'&focus=photo'}
+  else $('pcap').textContent=t('Tu ni fotografij');
+ }catch(e){$('pcap').textContent='Mapillary: '+(e.message||'napaka')}
+ S.photoBusy=false;
+}
+// --- sobno kolo iConsole+ (Microchip Transparent UART, protokol F0 A0..A6 / B2)
+const SVC='49535343-fe7d-4ae5-8fa9-9fafd205e455',WR='49535343-8841-43f4-a8d4-ecbe34729bb3',
+ NT=['49535343-1e4d-4bd9-ba61-23c647249616','49535343-4c8a-39b3-2f49-511cff073b7e'];
+window.__bk=()=>!!B.wch;
+const B={kind:null,ft:{sim:false,res:false,rmin:0,rmax:0},gSent:null,dev:null,wch:null,id:1,kmh:0,rpm:0,watt:0,level:null,want:null,bias:0,lastSend:0,buf:[],q:Promise.resolve(),poll:null,log:[],got:0,
+ live(){return !!(this.wch&&$('bkSpeed').checked)},tick(){}};
+const hex=a=>[...a].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+const blog=t=>{B.log.push(new Date().toLocaleTimeString('sl-SI')+' '+t);if(B.log.length>60)B.log.shift();$('bkLog').textContent=B.log.slice().reverse().join('\n')};
+const bstat=t=>{$('bkStat').textContent=t};
+const frm=a=>{const f=[0xf0,...a];f.push(f.reduce((x,y)=>x+y,0)&255);return new Uint8Array(f)};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function send(a,tag){const f=frm(a);B.q=B.q.then(async()=>{if(!B.wch)return;
+  try{await B.wch.writeValueWithResponse(f)}catch(e){try{await B.wch.writeValueWithoutResponse(f)}catch(e2){blog('napaka pri pošiljanju '+tag+': '+e2.message)}}
+  if(tag!=='poll')blog('→ '+tag+' '+hex(f));await sleep(80)});return B.q}
+function onData(e){const v=new Uint8Array(e.target.value.buffer);B.buf.push(...v);
+ for(let guard=0;guard<20&&B.buf.length;guard++){
+  const s0=B.buf.indexOf(0xf0);if(s0<0){B.buf=[];break}if(s0>0)B.buf.splice(0,s0);
+  if(B.buf.length<4)break;
+  const need=B.buf[1]===0xb2?21:0;let len=0;
+  if(need){if(B.buf.length<need)break;len=need}
+  else{for(let n=4;n<=Math.min(B.buf.length,32);n++){let sm=0;for(let k=0;k<n-1;k++)sm+=B.buf[k];if((sm&255)===B.buf[n-1]&&(n===B.buf.length||B.buf[n]===0xf0)){len=n;break}}
+   if(!len){if(B.buf.length>40)B.buf.shift();break}}
+  handle(B.buf.splice(0,len))}}
+function handle(f){
+ const t=f[1];
+ if(t===0xb0&&$('bkId').value==='auto'&&f[2]>0&&f[2]<0x40&&B.id!==f[2]){B.id=f[2];blog('konzola sporoča naslov '+f[2].toString(16).padStart(2,'0'))}
+ if(t!==0xb2){blog('← '+hex(f));return}
+ B.got++;if(B.got<4||B.got%20===0)blog('← podatki '+hex(f));
+ const w=(i)=>Math.max(0,(f[i]-1)*100+(f[i+1]-1));
+ // razporeditev B2: 4-5 čas, 6-7 hitrost (0,1 km/h), 8-9 kadenca, 10-11 razdalja, 12-13 kalorije, 14-15 utrip, 16-17 moč (0,1 W), 18 stopnja
+ let kmh=w(6)/10;const rpm=w(8),watt=w(16)/10,lvl=f[18]-1;
+ if(kmh<0.5&&rpm>0)kmh=rpm*(+$('bkCad').value||.33);
+ if(kmh>80)kmh=0;
+ B.kmh=kmh;B.rpm=rpm;B.watt=watt;if(lvl>=1&&lvl<=40)B.level=lvl;
+ bikeHud();
+}
+function bikeHud(){
+ $('hCad').textContent=Math.round(B.rpm)+' '+t('obr/min');$('hPow').textContent=Math.round(B.watt)+' W';
+ if(B.kind==='ftms'&&B.ft.sim)$('hRes').textContent=B.gSent==null?'–':t('naklon {0} %',(B.gSent>0?'+':'')+fmt(B.gSent));
+ else $('hRes').textContent=B.level==null?(B.want??'–'):B.level+(B.want!=null&&B.want!==B.level?' → '+B.want:'');
+ if(!S.playing&&S.pts)render(0,false);
+}
+// --- FTMS (Fitness Machine Service, standard Bluetooth SIG)
+const FTMS=0x1826,IBD=0x2ad2,FCP=0x2ad9,FEAT=0x2acc,RRNG=0x2ad6;
+const CPRES={1:'uspeh',2:'ni podprto',3:'napačen parameter',4:'ni uspelo',5:'upravljanje ni dovoljeno'};
+function cpSend(bytes,tag){const f=new Uint8Array(bytes);B.q=B.q.then(async()=>{if(!B.wch)return;
+  try{await B.wch.writeValueWithResponse(f)}catch(e){blog('napaka FTMS '+tag+': '+e.message)}
+  blog('→ '+tag+' '+hex(f));await sleep(60)});return B.q}
+function onCp(e){const v=new Uint8Array(e.target.value.buffer);if(v[0]===0x80)blog('← odgovor na '+v[1].toString(16).padStart(2,'0')+': '+(CPRES[v[2]]||v[2]))}
+function onIbd(e){const d=e.target.value;let o=2;const fl=d.getUint16(0,true);
+ const u16=()=>{const x=d.getUint16(o,true);o+=2;return x},s16=()=>{const x=d.getInt16(o,true);o+=2;return x};
+ let kmh=null,rpm=null,watt=null,lvl=null;
+ try{
+  if(!(fl&1))kmh=u16()/100;
+  if(fl&2)o+=2;
+  if(fl&4)rpm=u16()/2;
+  if(fl&8)o+=2;
+  if(fl&16)o+=3;
+  if(fl&32)lvl=s16();
+  if(fl&64)watt=s16();
+ }catch(err){}
+ B.got++;if(B.got<4||B.got%30===0)blog('← FTMS '+hex(new Uint8Array(d.buffer)));
+ if(kmh!=null)B.kmh=kmh>120?0:kmh;else if(rpm!=null)B.kmh=rpm*(+$('bkCad').value||.33);
+ if(kmh!=null&&kmh<0.5&&rpm>0)B.kmh=rpm*(+$('bkCad').value||.33);
+ if(rpm!=null)B.rpm=rpm;if(watt!=null)B.watt=Math.max(0,watt);if(lvl!=null)B.level=lvl;
+ bikeHud()}
+function ftmsGrade(force){const now=performance.now();
+ const base=$('bkRes').checked&&S.pts?at(Math.min(S.total,S.dist+25)).s*((+$('bkGr').value||0)/100):0;
+ const g=Math.max(-20,Math.min(20,Math.round((base+B.bias)*10)/10));
+ if(!force&&B.gSent!=null&&Math.abs(g-B.gSent)<0.2)return;if(!force&&now-B.lastSend<1000)return;
+ B.gSent=g;B.lastSend=now;const gi=Math.round(g*100);
+ cpSend([0x11,0,0,gi&255,(gi>>8)&255,40,51],'naklon '+fmt(g)+' %');bikeHud()}
+function ftmsLevel(l,force){const mn=+$('bkMin').value||1,mx=+$('bkMax').value||32;l=Math.max(mn,Math.min(mx,Math.round(l)));
+ if(!force&&l===B.want)return;const now=performance.now();if(!force&&now-B.lastSend<2500)return;
+ B.want=l;B.lastSend=now;const rmin=B.ft.rmin,rmax=B.ft.rmax,val=rmax>rmin?rmin+(l-mn)/((mx-mn)||1)*(rmax-rmin):l;
+ const raw=Math.round(val*10);cpSend(raw>=0&&raw<=255?[0x04,raw]:[0x04,raw&255,(raw>>8)&255],'upor '+l);bikeHud()}
+async function setupFtms(sv){
+ B.kind='ftms';
+ try{const f=await (await sv.getCharacteristic(FEAT)).readValue();const t=f.getUint32(4,true);B.ft.sim=!!(t&(1<<13));B.ft.res=!!(t&(1<<2));blog('FTMS zmožnosti '+t.toString(2))}catch(e){B.ft.sim=true;B.ft.res=true;blog('zmožnosti ni mogoče prebrati')}
+ try{const r=await (await sv.getCharacteristic(RRNG)).readValue();B.ft.rmin=r.getInt16(0,true)/10;B.ft.rmax=r.getInt16(2,true)/10;blog('razpon upora '+B.ft.rmin+'–'+B.ft.rmax)}catch(e){}
+ const cp=await sv.getCharacteristic(FCP);cp.addEventListener('characteristicvaluechanged',onCp);try{await cp.startNotifications()}catch(e){blog('brez potrditev ukazov')}
+ B.wch=cp;
+ const ib=await sv.getCharacteristic(IBD);ib.addEventListener('characteristicvaluechanged',onIbd);await ib.startNotifications();
+ await cpSend([0x00],'zahteva za upravljanje');await cpSend([0x07],'start');
+ document.body.classList.toggle('bk-sim',B.ft.sim);
+ return t(B.ft.sim?'FTMS, kolo samo izračuna upor iz naklona':B.ft.res?'FTMS, nastavljanje stopnje upora':'FTMS, upora ni mogoče nastavljati')}
+function setLevel(l,force){const mn=+$('bkMin').value||1,mx=+$('bkMax').value||32;l=Math.max(1,Math.min(mx,Math.round(l)));
+ if(!force&&l===B.want)return;const now=performance.now();if(!force&&now-B.lastSend<2500)return;
+ B.want=l;B.lastSend=now;send([0xa6,B.id,0x01,l+1],'upor '+l)}
+B.tick=function(){if(!this.wch)return;
+ if(this.kind==='ftms'){if(this.ft.sim)ftmsGrade(false);else if(this.ft.res&&$('bkRes').checked&&S.pts){const p=at(Math.min(S.total,S.dist+25));ftmsLevel((+$('bkMin').value||1)+Math.max(0,p.s)*(+$('bkPer').value||1.2)+B.bias,false)}return}
+ if(!$('bkRes').checked||!S.pts)return;
+ const p=at(Math.min(S.total,S.dist+25)),mn=+$('bkMin').value||1,per=+$('bkPer').value||1.2;
+ setLevel(mn+Math.max(0,p.s)*per+B.bias,false)};
+// dodani upor: prišteje se k uporu, izračunanemu iz naklona (brez naklona k najnižji stopnji)
+function addBias(k){const mn=+$('bkMin').value||1,mx=+$('bkMax').value||32,sim=B.kind==='ftms'&&B.ft.sim;
+ B.bias=sim?Math.max(-10,Math.min(10,B.bias+k)):Math.max(1-mn,Math.min(mx-mn,B.bias+k));
+ $('resVal').textContent=(B.bias>0?'+':'')+B.bias+(sim?' %':'');B.lastSend=0;
+ if(!B.wch)return;
+ if(sim){ftmsGrade(true);return}
+ if($('bkRes').checked&&S.pts)B.tick();else if(B.kind==='ftms')ftmsLevel(mn+B.bias,true);else setLevel(mn+B.bias,true)}
+$('resUp').onclick=()=>addBias(1);$('resDn').onclick=()=>addBias(-1);
+['bkMin','bkMax','bkPer','bkCad','bkGr'].forEach(k=>{const v=store.get(k,null);if(v!=null)$(k).value=v;$(k).onchange=()=>{store.set(k,$(k).value);B.lastSend=0}});
+['bkSpeed','bkRes'].forEach(k=>{const v=store.get(k,null);if(v!=null)$(k).checked=v==='1';$(k).onchange=()=>{store.set(k,$(k).checked?'1':'0');B.lastSend=0;liveCls()}});
+function backToRoute(){const n=S.snap;
+ if(n){for(const w of ['from','to']){$(w).value=n[w];S[w]=n[w+'LL'];setMarker(w);store.set(w,n[w]);store.set(w+'LL',JSON.stringify(n[w+'LL']))}
+  if($('prof-sel').value!==n.prof){$('prof-sel').value=n.prof;$('prof-sel').onchange();$('speed').value=n.speed;speedChanged()}}
+ $('side').classList.add('collapsed');document.body.classList.remove('editing');status('');
+ requestAnimationFrame(()=>{map.resize();drawProfile();if(S.playing)camOn();else overview()})}
+$('clearBtn').onclick=backToRoute;
+// --- tema: klik na logotip zamenja svetlo/temno
+const curTheme=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+{const t=store.get('theme',null);if(t)document.documentElement.dataset.theme=t}
+function toggleTheme(){const t=curTheme()==='dark'?'light':'dark';document.documentElement.dataset.theme=t;store.set('theme',t);drawProfile()}
+$('logo').onclick=toggleTheme;$('logo').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleTheme()}};
+// --- celozaslonski način
+{const fsEl=document.documentElement;
+ const isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+ const fsUi=()=>{const on=isFs();$('fsBtn').innerHTML=on?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>';const tt=t(on?'Izhod iz celozaslonskega načina':'Celozaslonski način');$('fsBtn').title=tt;$('fsBtn').setAttribute('aria-label',tt);setTimeout(()=>{map.resize();drawProfile()},150)};
+ window.__fsUi=fsUi;
+ const why=()=>t(window.top!==window.self?'Celozaslonski način tu ni dovoljen, ker je stran odprta v predogledu (npr. v aplikaciji Claude). Odpri jo v Chromu prek svoje povezave Netlify.'
+  :'Ta brskalnik ne dovoli celozaslonskega načina za to stran. Uporabi Chrome ali stran dodaj na začetni zaslon.');
+ $('fsBtn').onclick=async()=>{
+  const req=fsEl.requestFullscreen||fsEl.webkitRequestFullscreen,ex=document.exitFullscreen||document.webkitExitFullscreen;
+  if(!isFs()&&(!req||document.fullscreenEnabled===false)){toast(why());return}
+  try{if(isFs())await ex.call(document);else{const r=req.call(fsEl,{navigationUI:'hide'});if(r&&r.then)await r}}
+  catch(e){toast(why()+' ('+(e.message||e.name)+')')}
+  setTimeout(()=>{if(!isFs()&&document.fullscreenEnabled!==false&&!S._fsTried){S._fsTried=1}},300)};
+ document.addEventListener('fullscreenchange',fsUi);document.addEventListener('webkitfullscreenchange',fsUi);
+ document.addEventListener('fullscreenerror',()=>toast(why()))}
+function toast(t){let el=$('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');document.body.appendChild(el)}
+ el.textContent=t;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),6000)}
+$('moreBtn').onclick=()=>{const o=$('bar').classList.toggle('open');$('moreBtn').setAttribute('aria-expanded',o);$('moreBtn').classList.toggle('on',o);$('moreBtn').setAttribute('aria-label',t(o?'Manj možnosti':'Več možnosti'));$('moreBtn').title=t(o?'Manj možnosti':'Več možnosti');map.resize()};
+const liveCls=()=>document.body.classList.toggle('live',B.live());
+$('bkCopy').onclick=async()=>{try{await navigator.clipboard.writeText(B.log.join('\n'));$('bkCopy').textContent=t('Kopirano')}catch(e){$('bkCopy').textContent=t('Ni uspelo')}};
+async function connectBike(all){
+ if(!navigator.bluetooth){bstat(t('Ta brskalnik ne podpira Web Bluetooth ali stran ni odprta prek https. Uporabi Chrome in stran odpri prek https.'));return}
+ try{
+  const opt=[SVC,FTMS];
+  const dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:opt}:{filters:[{services:[FTMS]},{namePrefix:'iConsole'},{namePrefix:'ICONSOLE'},{services:[SVC]}],optionalServices:opt});
+  B.dev=dev;B.got=0;B.gSent=null;B.level=null;B.want=null;bstat(t('Povezujem z {0} …',dev.name||t('napravo')));
+  dev.addEventListener('gattserverdisconnected',()=>{clearInterval(B.poll);B.wch=null;B.kind=null;B.kmh=0;document.body.classList.remove('bk-sim');$('hud').classList.remove('bk');$('bkBar').style.display='none';$('bkConn').textContent=t('Poveži kolo');document.body.classList.remove('bike');bkState(false);liveCls();bstat(t('Povezava prekinjena.'));blog('povezava prekinjena')});
+  const g=await dev.gatt.connect();let mode;
+  let fsv=null;try{fsv=await g.getPrimaryService(FTMS)}catch(e){}
+  if(fsv){try{mode=await setupFtms(fsv)}catch(e){blog('FTMS ni uspel ('+e.message+'), poskušam iConsole+');fsv=null;B.kind=null;B.wch=null}}
+  if(!fsv){
+   const sv=await g.getPrimaryService(SVC);B.kind='icon';mode='iConsole+';
+   B.wch=await sv.getCharacteristic(WR);
+   for(const u of NT){try{const c=await sv.getCharacteristic(u);c.addEventListener('characteristicvaluechanged',onData);await c.startNotifications();blog('poslušam '+u.slice(9,13))}catch(e){blog('ni '+u.slice(9,13))}}
+   B.id=$('bkId').value==='auto'?1:+$('bkId').value;
+   send([0xa0,0x01,0x00],'ping');await B.q;await sleep(400);
+   const id=B.id,init=[[0xa0,id,1],[0xa1,id,1],[0xa0,id,1],[0xa1,id,1],[0xa3,id,1,1],[0xa4,id,1,1,1,1,1,1,1,1,1,1,1],[0xa5,id,1,2]];
+   for(const c of init)send(c,'init');await B.q;
+   clearInterval(B.poll);B.poll=setInterval(()=>{if(B.wch)send([0xa2,B.id,1],'poll')},400);
+  }
+  blog('protokol: '+mode);
+  B.bias=0;$('resVal').textContent=B.kind==='ftms'&&B.ft.sim?'0 %':'0';
+  $('hud').classList.add('bk');$('hud').style.display='block';placeHud();$('bkBar').style.display='flex';$('bkConn').textContent=t('Prekini');document.body.classList.add('bike');bkState(true);liveCls();map.resize();
+  bstat(t('Povezano z {0} ({1}). Začni poganjati; ko se pokaže hitrost, pritisni Začni.',dev.name||t('kolesom'),mode));
+  if(B.kind==='ftms'&&B.ft.sim)ftmsGrade(true);
+  setTimeout(()=>{if(B.wch&&!B.got)bstat(t(B.kind==='icon'?'Povezano, a kolo ne pošilja podatkov. Odpri Diagnostiko, poskusi naslov 0D in poveži znova, in mi pošlji dnevnik.':'Povezano, a kolo ne pošilja podatkov. Odpri Diagnostiko in mi pošlji dnevnik.'))},6000);
+ }catch(e){if(e.name!=='NotFoundError')bstat(t('Napaka: {0}',e.message));blog('napaka: '+e.message)}
+}
+function bkState(on){setTimeout(profUi);const e=$('bkState');e.textContent=t(on?'je povezano':'ni povezano');e.classList.toggle('ok',on);$('bkLink').textContent=t(on?'prekini':'poveži');$('bkLink').setAttribute('aria-label',t(on?'Prekini povezavo s kolesom':'Poveži kolo'))}
+$('bkToggle').onclick=()=>{const b=$('bkBody'),open=b.hidden;b.hidden=!open;$('bkToggle').setAttribute('aria-expanded',open);$('bkToggle').textContent=t(open?'Skrij':'Več')};
+$('bkConn').onclick=()=>{if(B.wch&&B.dev){B.dev.gatt.disconnect();return}connectBike(false)};
+$('bkLink').onclick=()=>$('bkConn').click();
+$('bkAll').onclick=()=>connectBike(true);
+$('bkId').onchange=()=>{if($('bkId').value!=='auto')B.id=+$('bkId').value};
+// --- prevajanje statičnih besedil: izvirniki (slovenski) se zajamejo ob zagonu
+const I18N={nodes:[],attrs:[]};
+{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+ while(n=w.nextNode()){const p=n.parentElement;if(!p||p.closest('script,style,#bkLog,#stats,#lang'))continue;const v=n.nodeValue,tr=v.trim();
+  if(tr&&/[A-Za-zčšžČŠŽ]{2}/.test(tr))I18N.nodes.push({n,o:tr,pre:v.slice(0,v.indexOf(tr)),post:v.slice(v.indexOf(tr)+tr.length)})}
+ for(const el of document.querySelectorAll('[aria-label],[title],[placeholder],[alt]'))for(const a of ['aria-label','title','placeholder','alt']){const v=el.getAttribute(a);if(v&&/[A-Za-zčšž]{2}/.test(v))I18N.attrs.push({el,a,o:v})}}
+function applyLang(){
+ document.documentElement.lang=LANG;document.title=t('Virtualna pot');$('lang').value=LANG;
+ for(const x of I18N.nodes)if(x.n.isConnected)x.n.nodeValue=x.pre+t(x.o)+x.post;
+ for(const x of I18N.attrs)x.el.setAttribute(x.a,t(x.o));
+ // dinamični deli
+ setPlay(S.playIco||'play',S.playLab||'Začni');northUi();setHudMin(hud.classList.contains('min'));if(window.__fsUi)window.__fsUi();
+ const o=$('bar').classList.contains('open');$('moreBtn').setAttribute('aria-label',t(o?'Manj možnosti':'Več možnosti'));$('moreBtn').title=t(o?'Manj možnosti':'Več možnosti');
+ bkState(!!B.wch);$('bkConn').textContent=t(B.wch?'Prekini':'Poveži kolo');$('bkToggle').textContent=t($('bkBody').hidden?'Več':'Skrij');
+ spdLabel();if(S.pts){stats();if(S.snap)$('sumTo').textContent='→ '+S.snap.to+' · '+km(S.total)}
+ if(S.pick)$('pickhint').textContent=t('Tapni na zemljevid: {0}',t(S.pick==='from'?'start':'cilj'));
+ drawProfile();if(S.pts)render(0,true);bikeHud&&B.wch&&bikeHud()}
+$('lang').onchange=()=>{LANG=$('lang').value;store.set('lang',LANG);applyLang()};
+applyLang();
+// --- PWA: service worker (samo prek https)
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+drawProfile();
+}
+</script>
+</body>
+</html>
