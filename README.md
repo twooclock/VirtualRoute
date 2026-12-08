@@ -6,7 +6,7 @@ Ride simulation along a route with gradient, elevation profile and indoor bike c
 
 **Virtual Route** is a browser-based route simulator. Enter a start and a destination, pick a speed, and watch a 3D "cockpit view" travel along the real road network — with the current gradient, an elevation profile and street photos. Connect an indoor bike over Bluetooth and the simulation follows your pedalling speed while the bike's resistance follows the climbs.
 
-**Live app:** https://shipmentplanner.eu/virtualnapot/
+**Live app:** [https://twooclock.github.io/VirtualRoute/](https://twooclock.github.io/VirtualRoute/)
 
 The whole app is a single static HTML page (plus icons and a PWA manifest). There is no backend, no account and no build step.
 
