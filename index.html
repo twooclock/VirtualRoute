@@ -641,8 +641,13 @@ function camOn(){S.follow=true;const v=$('view').value,p=$('prof-sel').value,h=$
  map.jumpTo({pitch:v==='3d'?(+$('vPitch').value||72):0,zoom:S.zoomT})}
 const ICO={play:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',pause:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'};
 function setPlay(i,label){S.playIco=i;S.playLab=label;const b=$('play');b.innerHTML=ICO[i];b.setAttribute('aria-label',t(label));b.title=t(label)}
-function play(){if(!S.pts)return;if(S.dist>=S.total)setDist(0);S.playing=true;setPlay('pause','Pavza');$('play').classList.remove('pri');camOn();render(0,true);requestAnimationFrame(frame)}
-function pause(){S.playing=false;setPlay('play','Nadaljuj');$('play').classList.add('pri')}
+// zaslon naj med vožnjo ostane prižgan (Screen Wake Lock)
+const WL={s:null,async on(){if(!('wakeLock'in navigator)||this.s||document.visibilityState!=='visible')return;
+ try{const s=await navigator.wakeLock.request('screen');if(!S.playing){s.release().catch(()=>{});return}this.s=s;s.addEventListener('release',()=>{if(this.s===s)this.s=null})}catch(e){}},
+ off(){if(this.s){this.s.release().catch(()=>{});this.s=null}}};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.playing)WL.on()});
+function play(){if(!S.pts)return;if(S.dist>=S.total)setDist(0);S.playing=true;setPlay('pause','Pavza');$('play').classList.remove('pri');camOn();render(0,true);requestAnimationFrame(frame);WL.on()}
+function pause(){S.playing=false;setPlay('play','Nadaljuj');$('play').classList.add('pri');WL.off()}
 $('play').onclick=()=>S.playing?pause():play();
 $('reset').onclick=()=>{pause();setPlay('play','Začni');setDist(0);overview()};
 $('view').onchange=()=>{if(S.follow)camOn();render(0,true)};
