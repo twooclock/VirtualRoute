@@ -436,7 +436,7 @@ function profUi(){const v=$('prof-sel').value,conn=!!(window.__bk&&window.__bk()
   b.classList.toggle('bk-off',on&&v==='bike'&&!conn);b.classList.toggle('bk-on',on&&v==='bike'&&conn)}}
 const profCls=()=>{document.body.classList.toggle('prof-bike',$('prof-sel').value==='bike');profUi()};profCls();
 for(const b of document.querySelectorAll('.pm'))b.onclick=()=>{if($('prof-sel').value===b.dataset.p)return;$('prof-sel').value=b.dataset.p;$('prof-sel').onchange()};
-$('prof-sel').onchange=()=>{const p=$('prof-sel').value;profCls();if(p!=='bike'&&B.wch&&B.dev)B.dev.gatt.disconnect();setLimits(null);store.set('prof',p);store.set('speed',$('speed').value);
+$('prof-sel').onchange=()=>{const p=$('prof-sel').value;if(S.playing)pause();profCls();if(p!=='bike'&&B.wch&&B.dev)B.dev.gatt.disconnect();setLimits(null);store.set('prof',p);store.set('speed',$('speed').value);
  if(S.pts){finish(true);status(t('Za pot, prilagojeno novemu prevoznemu sredstvu (kolesarske, peš poti), pritisni Izračunaj pot.'))}};
 $('mult').onchange=()=>{store.set('mult',$('mult').value);if(S.pts)stats()};
 $('token').onchange=()=>store.set('token',$('token').value.trim());
@@ -623,14 +623,14 @@ const seek=e=>{if(!S.pts)return;const r=pc.getBoundingClientRect(),f=(e.clientX-
 $('prof').addEventListener('pointerdown',e=>{drag=true;$('prof').setPointerCapture(e.pointerId);seek(e)});
 $('prof').addEventListener('pointermove',e=>{if(drag)seek(e)});
 $('prof').addEventListener('pointerup',()=>{drag=false});
-function setDist(d){S.dist=d;S.tR=Tat(d);if(!B.live())S.act=S.tR;render(0,true)}
+function setDist(d){S.dist=d;S.tR=Tat(d);if(!B.live()||d===0)S.act=S.tR;render(0,true)}
 
 // --- simulacija
 let last=null;
 function frame(ts){if(!S.playing){last=null;return}
  const dt=last==null?0:Math.min(.1,(ts-last)/1000);last=ts;
  // aktivni čas: šteje le, ko se premikaš (pri kolesu, ko poganjaš)
- if(B.live()){S.dist=Math.min(S.total,S.dist+B.kmh/3.6*dt);S.tR+=dt;if(B.kmh>0.5)S.act=(S.act||0)+dt}
+ if(B.live()||B.busy){S.dist=Math.min(S.total,S.dist+B.kmh/3.6*dt);S.tR+=dt;if(B.kmh>0.5)S.act=(S.act||0)+dt}
  else{const sd=dt*(+$('mult').value);S.tR+=sd;S.act=(S.act||0)+sd;S.dist=Dat(S.tR)}
  B.tick();
  if(S.dist>=S.total){S.dist=S.total;pause();setPlay('play','Znova');status(t('Prispel si na cilj.'))}
@@ -837,7 +837,7 @@ async function connectBike(all){
  try{
   const opt=[SVC,FTMS];
   const dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:opt}:{filters:[{services:[FTMS]},{namePrefix:'iConsole'},{namePrefix:'ICONSOLE'},{services:[SVC]}],optionalServices:opt});
-  B.dev=dev;B.got=0;B.gSent=null;B.level=null;B.want=null;bstat(t('Povezujem z {0} …',dev.name||t('napravo')));
+  B.busy=true;B.dev=dev;B.got=0;B.gSent=null;B.level=null;B.want=null;bstat(t('Povezujem z {0} …',dev.name||t('napravo')));
   dev.addEventListener('gattserverdisconnected',()=>{clearInterval(B.poll);B.wch=null;B.kind=null;B.kmh=0;document.body.classList.remove('bk-sim');$('hud').classList.remove('bk');$('bkBar').style.display='none';$('bkConn').textContent=t('Poveži kolo');document.body.classList.remove('bike');bkState(false);liveCls();bstat(t('Povezava prekinjena.'));blog('povezava prekinjena')});
   const g=await dev.gatt.connect();let mode;
   let fsv=null;try{fsv=await g.getPrimaryService(FTMS)}catch(e){}
@@ -859,6 +859,7 @@ async function connectBike(all){
   if(B.kind==='ftms'&&B.ft.sim)ftmsGrade(true);
   setTimeout(()=>{if(B.wch&&!B.got)bstat(t(B.kind==='icon'?'Povezano, a kolo ne pošilja podatkov. Odpri Diagnostiko, poskusi naslov 0D in poveži znova, in mi pošlji dnevnik.':'Povezano, a kolo ne pošilja podatkov. Odpri Diagnostiko in mi pošlji dnevnik.'))},6000);
  }catch(e){if(e.name!=='NotFoundError')bstat(t('Napaka: {0}',e.message));blog('napaka: '+e.message)}
+ finally{B.busy=false}
 }
 function bkState(on){setTimeout(profUi);const e=$('bkState');e.textContent=t(on?'je povezano':'ni povezano');e.classList.toggle('ok',on);$('bkLink').textContent=t(on?'prekini':'poveži');$('bkLink').setAttribute('aria-label',t(on?'Prekini povezavo s kolesom':'Poveži kolo'))}
 $('bkToggle').onclick=()=>{const b=$('bkBody'),open=b.hidden;b.hidden=!open;$('bkToggle').setAttribute('aria-expanded',open);$('bkToggle').textContent=t(open?'Skrij':'Več')};
